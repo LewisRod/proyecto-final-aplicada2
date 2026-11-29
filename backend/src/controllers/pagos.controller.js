@@ -71,7 +71,6 @@ export const registrarPago = async (req, res) => {
 
 
 
-
 export const confirmarPago = async (req, res) => {
   try {
     const { id } = req.params
@@ -111,7 +110,7 @@ export const confirmarPago = async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: "Error al confirmar pago" })
   }
-};
+}
 
 
 

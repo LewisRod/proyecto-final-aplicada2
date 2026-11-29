@@ -22,7 +22,7 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/auth", authRoutes);
-app.use("/api/pagos", pagosRoutes);
+app.use("/pagos", pagosRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
