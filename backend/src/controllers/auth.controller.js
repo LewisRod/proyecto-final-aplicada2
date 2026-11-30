@@ -41,6 +41,7 @@ export const registrar = async (req, res) => {
 
     res.status(201).json({
       usuario,
+      token: generarToken(usuario),
     });
   } catch (error) {
     // Otro registro con el mismo email ganó la carrera tras el findUnique.
