@@ -85,14 +85,3 @@ export const requerirPassword = (req, res, next) => {
   }
   next();
 };
-
-export const validarRol = (req, res, next) => {
-  const rol = req.body?.rol;
-
-  if (rol !== undefined && !Object.values(Rol).includes(rol)) {
-    return res.status(400).json({
-      error: `Rol inválido. Opciones válidas: ${Object.values(Rol).join(", ")}`,
-    });
-  }
-  next();
-};

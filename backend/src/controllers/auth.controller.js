@@ -22,7 +22,7 @@ const generarToken = (usuario) =>
 
 export const registrar = async (req, res) => {
   try {
-    const { nombre, email, password, rol } = req.body;
+    const { nombre, email, password } = req.body;
 
     const existe = await prisma.usuario.findUnique({ where: { email } });
 
@@ -35,7 +35,7 @@ export const registrar = async (req, res) => {
     const hash = await bcrypt.hash(password, 10);
 
     const usuario = await prisma.usuario.create({
-      data: { nombre, email, password: hash, rol },
+      data: { nombre, email, password: hash },
       select: datosUsuario,
     });
 
@@ -43,6 +43,13 @@ export const registrar = async (req, res) => {
       usuario,
     });
   } catch (error) {
+    // Otro registro con el mismo email ganó la carrera tras el findUnique.
+    if (error.code === "P2002") {
+      return res
+        .status(409)
+        .json({ error: "Ya existe un usuario con este email" });
+    }
+
     console.error(`\nError al realizar registro: `, error);
     res.status(500).json({ error: `Error al realizar registro` });
   }
@@ -80,6 +87,7 @@ export const getSession = async (req, res) => {
   try {
     const usuario = await prisma.usuario.findUnique({
       where: { id: req.usuario.id },
+      select: { ...datosUsuario },
     });
 
     if (!usuario) {
