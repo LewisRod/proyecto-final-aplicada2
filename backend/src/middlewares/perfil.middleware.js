@@ -1,3 +1,5 @@
+import { MAX_NOMBRE } from "./auth.middleware.js";
+
 const TELEFONO_REGEX = /^\+?[\d\s\-()]+$/;
 
 const telefonoValido = (telefono) => {
@@ -19,6 +21,11 @@ export const validarPerfil = (req, res, next) => {
       return res
         .status(400)
         .json({ error: "El nombre debe tener al menos 2 caracteres" });
+    }
+    if (nombre.trim().length > MAX_NOMBRE) {
+      return res.status(400).json({
+        error: `El nombre no puede superar los ${MAX_NOMBRE} caracteres`,
+      });
     }
     req.body.nombre = nombre.trim();
   }
