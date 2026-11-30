@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Image,
   ScrollView,
@@ -27,13 +27,16 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, isLoading, error } = useAuth();
+  const { handleLogin, isLoading, error, setError } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
   const [formError, setFormError] = useState(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const displayError = formError || error;
 
+  useEffect(()=>{
+    setError(null);
+  },[]);
   return (
     <SafeAreaView style={s.container}>
       <ScrollView

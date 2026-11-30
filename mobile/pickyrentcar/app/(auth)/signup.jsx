@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
@@ -30,43 +30,14 @@ const {
 
 export default function Signup() {
   const router = useRouter();
-  const { handleRegister, isLoading, error, setError } = useAuth();
+  const { handleSignup, isLoading, error, setError } = useAuth();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
-  const onRegister = async () => {
-    if (!form.nombre.trim() || !form.email.trim() || !form.password.trim()) {
-      Alert.alert("Campos requeridos", "Completa todos los campos.");
-      return;
-    }
-
-    if (!acceptedTerms) {
-      Alert.alert(
-        "Términos requeridos",
-        "Debes aceptar los Términos de Servicio y la Política de Privacidad."
-      );
-      return;
-    }
-
-    try {
-      setError?.(null);
-      const data = await handleRegister({
-        name: form.nombre.trim(),
-        email: form.email.trim(),
-        password: form.password,
-        rol: "CLIENT",
-      });
-
-      if (data) {
-        Alert.alert("Cuenta creada", "Inicia sesión para continuar.");
-        router.replace("/(auth)/login");
-      }
-    } catch (err) {
-      Alert.alert("Error al registrarse", err.message);
-    }
-  };
-
+  useEffect(()=>{
+    setError(null);
+  },[]);
   return (
     <SafeAreaView style={s.container}>
       <ScrollView
@@ -161,7 +132,7 @@ export default function Signup() {
           <AppButton
             title="Crear cuenta"
             isLoading={isLoading}
-            onAction={onRegister}
+            onAction={() => handleSignup(form)}
           />
 
           <View style={s.divider}>

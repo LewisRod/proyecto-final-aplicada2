@@ -60,15 +60,14 @@ export function AuthProvider({ children }){
             setIsLoading(true);
             setError(null);
             const data = await signup(form);
-            if(!data.token || !data.user){
+            if(!data.token || !data.usuario){
                 setError(data.error);
                 return;
             }
-            await saveToken(data.token, data.user);
+            await saveToken(data.token, data.usuario);
             router.push("/(client)/(tabs)/home");
         } catch (error) {
             setError(error.message);
-            throw error;
         } finally {
             setIsLoading(false);
         }
@@ -87,7 +86,6 @@ export function AuthProvider({ children }){
             router.push("/(client)/(tabs)/home");
         } catch (error) {
             setError(error.message);
-            throw error;
         } finally {
             setIsLoading(false);
         }
