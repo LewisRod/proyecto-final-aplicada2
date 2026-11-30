@@ -9,6 +9,7 @@ import {
 import authRoutes from "./routes/auth.routes.js";
 import reportesRoutes from "./routes/reportes.routes.js";
 
+import pagosRoutes from "./routes/pagos.routes.js";
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.get("/health", (req, res) => {
 
 app.use("/auth", authRoutes);
 app.use("/reportes", reportesRoutes);
+app.use("/pagos", pagosRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
