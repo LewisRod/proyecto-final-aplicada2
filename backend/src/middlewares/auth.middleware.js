@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { Rol } from "@prisma/client";
 
-const MAX_NOMBRE = 100;
+export const MAX_NOMBRE = 100;
 const MAX_EMAIL = 100;
 const MAX_PASSWORD_BYTES = 72;
 
