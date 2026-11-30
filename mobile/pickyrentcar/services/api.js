@@ -25,9 +25,7 @@ export const request = async (path, option = {}) => {
     const data = await res.json();
 
     if (!res.ok) {
-      throw new Error(
-        data?.error || `Error del servidor (${res.status})`,
-      );
+      throw new Error(data?.error || `Error del servidor (${res.status})`);
     }
     return data;
   } catch (error) {
@@ -54,12 +52,65 @@ export const signup = (form) => {
   });
 };
 
-
 //Vehicles
+export const getVehicles = () => {
+  return request("/vehiculos", { method: "GET", isAuth: true });
+};
 
+export const getVehiclesId = (id) => {
+  return request(`/vehiculos/${id}`, { method: "GET", isAuth: true });
+};
 
+export const createVehicles = (form) => {
+  return request("/vehiculos", {
+    method: "POST",
+    isAuth: true,
+    body: {
+      plate: form.plate,
+      brand: form.brand,
+      model: form.model,
+      nombre: form.nombre,
+      color: form.color,
+      transmission: form.transmission,
+      fuelType: form.fuelType,
+      category: form.category,
+      year: form.year,
+      seats: form.seats,
+      dailyPrice: form.dailyPrice,
+      status: form.status,
+      notes: form.notes,
+      imageUrls: form.imageUrls,
+    },
+  });
+};
+
+export const updateVehicles = (id, form) => {
+  return request(`/vehiculos/${id}`, {
+    method: "PUT",
+    isAuth: true,
+    body: {
+      plate: form.plate,
+      brand: form.brand,
+      model: form.model,
+      nombre: form.nombre,
+      color: form.color,
+      transmission: form.transmission,
+      fuelType: form.fuelType,
+      category: form.category,
+      year: form.year,
+      seats: form.seats,
+      dailyPrice: form.dailyPrice,
+      status: form.status,
+      notes: form.notes,
+      imageUrls: form.imageUrls,
+    },
+  });
+};
+
+export const deleteVehicles = (id) => {
+  return request(`/vehiculos/${id}`, { method: "DELETE", isAuth: true });
+};
 
 //Profile
-
 
 //Bookings
