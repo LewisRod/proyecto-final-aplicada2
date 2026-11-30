@@ -6,7 +6,6 @@ import {
   validarEmail,
   validarNombre,
   validarPassword,
-  validarRol,
   verificarToken,
 } from "../middlewares/auth.middleware.js";
 
@@ -17,7 +16,6 @@ router.post(
   validarNombre,
   validarEmail,
   validarPassword,
-  validarRol,
   registrar,
 );
 router.post("/login", validarEmail, requerirPassword, login);
