@@ -155,7 +155,7 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
       return res.status(404).json({ error: 'Vehículo no encontrado o no disponible para alquiler.'});
     }
 
-    const reservaSolapada = await db.reserva.findFirst({
+    const reservaSolapada = await prisma.reserva.findFirst({
       where: {
         vehicleId: id,
         status: {
@@ -185,6 +185,6 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
       mensaje: 'El vehículo está disponible para las fechas solicitadas.'
     });
   } catch (error) {
-    res.status(500).json({error: 'Error al verificar la disponibilidad'});
+    res.status(500).json({error: 'Error al verificar la disponibilidad' + error.message});
   }
 };
