@@ -8,6 +8,8 @@ import {
 } from "./middlewares/error.middleware.js";
 import authRoutes from "./routes/auth.routes.js";
 import pagosRoutes from "./routes/pagos.routes.js";
+import perfilRoutes from "./routes/perfil.routes.js";
+import usuariosRoutes from "./routes/usuarios.routes.js";
 
 // Sin secreto no se pueden firmar ni verificar tokens: mejor no arrancar.
 if (!process.env.JWT_SECRET?.trim()) {
@@ -29,6 +31,8 @@ app.get("/health", (req, res) => {
 
 app.use("/auth", authRoutes);
 app.use("/pagos", pagosRoutes);
+app.use("/perfil", perfilRoutes);
+app.use("/usuarios", usuariosRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
