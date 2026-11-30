@@ -137,7 +137,7 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
       return res.status(400).json({ error: 'La fecha de inicio debe ser anterior o igual a la fecha de fin.'});
     }
 
-    const vehiculo = await db.vehiculo.findFirst({
+    const vehiculo = await prisma.vehiculo.findFirst({
       where: {
         id,
         status: 'available'
