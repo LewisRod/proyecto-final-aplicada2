@@ -7,6 +7,8 @@ import {
   notFoundMiddleware,
 } from "./middlewares/error.middleware.js";
 import authRoutes from "./routes/auth.routes.js";
+import reportesRoutes from "./routes/reportes.routes.js";
+
 
 const app = express();
 
@@ -21,6 +23,7 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/auth", authRoutes);
+app.use("/reportes", reportesRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
