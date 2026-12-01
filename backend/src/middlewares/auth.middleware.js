@@ -1,6 +1,10 @@
 import jwt from "jsonwebtoken";
 import { Rol } from "@prisma/client";
 
+export const MAX_NOMBRE = 100;
+const MAX_EMAIL = 100;
+const MAX_PASSWORD_BYTES = 72;
+
 export const verificarToken = (req, res, next) => {
   const authHeader = req.headers["authorization"];
 
@@ -49,6 +53,11 @@ export const validarNombre = (req, res, next) => {
       .status(400)
       .json({ error: "El nombre debe tener al menos 2 caracteres" });
   }
+  if (nombre.trim().length > MAX_NOMBRE) {
+    return res.status(400).json({
+      error: `El nombre no puede superar los ${MAX_NOMBRE} caracteres`,
+    });
+  }
   req.body.nombre = nombre.trim();
   next();
 };
@@ -59,6 +68,11 @@ export const validarEmail = (req, res, next) => {
 
   if (typeof email !== "string" || !emailRegex.test(email.trim())) {
     return res.status(400).json({ error: "El email no es válido" });
+  }
+  if (email.trim().length > MAX_EMAIL) {
+    return res.status(400).json({
+      error: `El email no puede superar los ${MAX_EMAIL} caracteres`,
+    });
   }
   req.body.email = email.trim().toLowerCase();
   next();
@@ -74,6 +88,10 @@ export const validarPassword = (req, res, next) => {
         "La contraseña debe tener al menos 8 caracteres, con mayúscula, minúscula y número",
     });
   }
+  // bcrypt ignora todo lo que pase de 72 bytes (tildes y ñ ocupan 2).
+  if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+    return res.status(400).json({ error: "La contraseña es demasiado larga" });
+  }
   next();
 };
 
@@ -82,17 +100,6 @@ export const requerirPassword = (req, res, next) => {
 
   if (typeof password !== "string" || password === "") {
     return res.status(400).json({ error: "Password requerido" });
-  }
-  next();
-};
-
-export const validarRol = (req, res, next) => {
-  const rol = req.body?.rol;
-
-  if (rol !== undefined && !Object.values(Rol).includes(rol)) {
-    return res.status(400).json({
-      error: `Rol inválido. Opciones válidas: ${Object.values(Rol).join(", ")}`,
-    });
   }
   next();
 };
