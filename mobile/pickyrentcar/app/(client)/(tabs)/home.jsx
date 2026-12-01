@@ -11,6 +11,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar.jsx";
 import { theme } from "../../../constants/Theme";
+import AppButton from "../../../components/ui/AppButton"
 
 const { colors, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
 
@@ -33,7 +34,7 @@ export default function Home() {
     const { vehicles } = useVehicle();
 
     return (
-        <SafeAreaView style={s.container}>
+        <SafeAreaView style={s.container} edges={["top", "left", "right"]}>
             <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
                 <View style={s.header}>
                     <View style={s.brand}>
@@ -116,10 +117,6 @@ export default function Home() {
                             <Text style={s.eyebrow}>NUESTRA FLOTA</Text>
                             <Text style={s.sectionTitle}>Elige cómo quieres viajar</Text>
                         </View>
-                        <View style={s.seeAll}>
-                            <Text style={s.seeAllText}>Ver todos</Text>
-                            <MaterialIcons name="chevron-right" size={16} color={colors.sky700} />
-                        </View>
                     </View>
 
                     <View style={s.list}>
@@ -132,6 +129,13 @@ export default function Home() {
                             />
                         ))}
                     </View>
+                    
+                    <AppButton
+                        title="Ver más"
+                        isDark={false}
+                        icon={"angle-double-right"}
+                    />
+                    
                 </View>
                 )}
 
@@ -148,20 +152,6 @@ export default function Home() {
                                 </View>
                             </View>
                         ))}
-                    </View>
-                </View>
-
-                <View style={s.ctaWrap}>
-                    <View style={s.ctaCard}>
-                        <View style={s.ctaGlow} />
-                        <Text style={s.ctaTitle}>¿Listo para ponerte en marcha?</Text>
-                        <Text style={s.ctaDesc}>
-                            Reserva en minutos y disfruta de la libertad de recorrer la carretera con el respaldo de PickyRentCar.
-                        </Text>
-                        <TouchableOpacity style={s.ctaBtn} activeOpacity={0.85}>
-                            <Text style={s.ctaBtnText}>Explorar vehículos</Text>
-                            <MaterialIcons name="east" size={18} color={colors.sky800} />
-                        </TouchableOpacity>
                     </View>
                 </View>
 
