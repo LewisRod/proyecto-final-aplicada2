@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 
-const urlBase = "http://localhost:4000";
+const urlBase = "http://localhost:3000";
 
 
 test.describe.serial("Pruebas del modulo de vehiculos (catalogo)", () => {
