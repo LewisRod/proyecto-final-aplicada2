@@ -35,7 +35,6 @@ export default function Home() {
     return (
         <SafeAreaView style={s.container}>
             <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-                {/* Header */}
                 <View style={s.header}>
                     <View style={s.brand}>
                         <View style={s.logoBox}>
@@ -45,7 +44,6 @@ export default function Home() {
                     </View>
                 </View>
 
-                {/* Hero */}
                 <View style={s.hero}>
                     <Image source={{ uri: HERO_IMG }} style={s.heroImg} resizeMode="cover" />
                     <View style={s.heroOverlay} />
@@ -93,7 +91,6 @@ export default function Home() {
                     </View>
                 </View>
 
-                {/* Beneficios */}
                 <View style={s.benefitsCard}>
                     <Text style={s.eyebrowDark}>¿POR QUÉ ELEGIRNOS?</Text>
                     <Text style={s.benefitsTitle}>Ventajas para cada viaje</Text>
@@ -112,7 +109,7 @@ export default function Home() {
                     </View>
                 </View>
 
-                {/* Flota */}
+                {vehicles.length > 0 && (
                 <View style={s.section}>
                     <View style={s.sectionHeader}>
                         <View>
@@ -126,22 +123,18 @@ export default function Home() {
                     </View>
 
                     <View style={s.list}>
-                        {vehicles.length === 0 ? (
-                            <Text style={s.loadingText}>No hay vehículos disponibles por ahora.</Text>
-                        ) : (
-                            vehicles.map((v) => (
+                        {vehicles.slice(0, 3).map((v) => (
                             <AppCardCar
                                 key={v.id}
                                 vehicle={v}
                                 onView={(veh) => {}}
                                 onFavorite={(veh, fav) => {}}
                             />
-                        )))}
+                        ))}
                     </View>
-
                 </View>
+                )}
 
-                {/* Pasos */}
                 <View style={s.stepsSection}>
                     <Text style={s.eyebrowLight}>FÁCIL Y RÁPIDO</Text>
                     <Text style={s.stepsTitle}>Tu próximo viaje en tres pasos</Text>
@@ -158,7 +151,6 @@ export default function Home() {
                     </View>
                 </View>
 
-                {/* CTA */}
                 <View style={s.ctaWrap}>
                     <View style={s.ctaCard}>
                         <View style={s.ctaGlow} />
@@ -173,7 +165,6 @@ export default function Home() {
                     </View>
                 </View>
 
-                {/* Footer */}
                 <View style={s.footer}>
                     <View style={s.footerBrand}>
                         <View style={s.footerLogo}>
@@ -209,14 +200,13 @@ export default function Home() {
                     <Text style={s.footerCopy}>© 2025 PickyRentCar. Todos los derechos reservados.</Text>
                 </View>
             </ScrollView>
-
         </SafeAreaView>
     );
 }
 
 const s = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.slate950 },
-    content: { paddingBottom: spacing[6] },
+    content: { paddingBottom: 80 },
     header: {
         paddingHorizontal: spacing[4],
         paddingTop: spacing[3],
@@ -430,12 +420,6 @@ const s = StyleSheet.create({
         color: colors.sky400,
     },
     list: { gap: spacing[5] },
-    loadingText: {
-        color: colors.mutedForeground,
-        fontSize: fontSize.sm,
-        textAlign: "center",
-        marginTop: spacing[8],
-    },
     stepsSection: {
         paddingHorizontal: spacing[4],
         paddingTop: spacing[10],

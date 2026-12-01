@@ -5,8 +5,7 @@ export default function useVehicle(id) {
     const handleGetVehicles = async () => {
         const data = await getVehicles();
         if (!data) throw new Error("No se pudo obtener los vehículos");
-        console.log(data.vehiculos)
-        return data.vehiculos;
+        return Array.isArray(data) ? data : (data.vehiculos ?? []);
     };
 
     const getVehiclesQuery = useQuery({
@@ -17,7 +16,7 @@ export default function useVehicle(id) {
     });
 
     const handleGetVehicle = async () => {
-        const data = await getVehiclesId(id);
+        const data = await getVehicle(id);
         if (!data) throw new Error("Vehículo no encontrado");
         return data;
     };
@@ -31,7 +30,7 @@ export default function useVehicle(id) {
     return {
         isLoadingVehicles: getVehiclesQuery.isLoading,
         errorVehicles: getVehiclesQuery.error,
-        vehicles: getVehicleQuery.data ?? [],
+        vehicles: getVehiclesQuery.data ?? [],
 
         isLoadingVehicle: getVehicleQuery.isLoading,
         errorVehicle: getVehicleQuery.error,
