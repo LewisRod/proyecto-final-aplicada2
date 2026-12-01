@@ -61,6 +61,8 @@ export const getVehiclesId = (id) => {
   return request(`/vehiculos/${id}`, { method: "GET", isAuth: true });
 };
 
+export const getVehicle = getVehiclesId;
+
 export const createVehicles = (form) => {
   return request("/vehiculos", {
     method: "POST",

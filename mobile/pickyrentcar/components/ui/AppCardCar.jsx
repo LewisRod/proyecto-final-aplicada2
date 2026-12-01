@@ -7,7 +7,7 @@ import {
     View,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { theme } from "../constants/Theme";
+import { theme } from "../../constants/Theme";
 
 const { colors, status, fontFamily, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
     theme;
