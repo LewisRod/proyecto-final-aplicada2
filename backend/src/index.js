@@ -10,6 +10,7 @@ import authRoutes from "./routes/auth.routes.js";
 import reportesRoutes from "./routes/reportes.routes.js";
 
 import pagosRoutes from "./routes/pagos.routes.js";
+import catalogoRoutes from "./routes/catalogo.routes.js"
 import perfilRoutes from "./routes/perfil.routes.js";
 import usuariosRoutes from "./routes/usuarios.routes.js";
 import vehiculosRoutes from "./routes/vehiculos.routes.js";
@@ -36,6 +37,7 @@ app.get("/health", (req, res) => {
 app.use("/auth", authRoutes);
 app.use("/reportes", reportesRoutes);
 app.use("/pagos", pagosRoutes);
+app.use("/catalogo", catalogoRoutes)
 app.use("/perfil", perfilRoutes);
 app.use("/usuarios", usuariosRoutes);
 app.use("/vehiculos", vehiculosRoutes);
