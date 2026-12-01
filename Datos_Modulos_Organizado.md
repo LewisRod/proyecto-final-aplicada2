@@ -184,7 +184,7 @@
 **Body:**
 ```json
 {
-  "vehiculoId": 15,
+  "vehiculoId": "33333333-3333-4333-8333-333333333333",
   "fechaInicio": "2026-12-01",
   "fechaFin": "2026-12-05",
   "ubicacion": "Aeropuerto Internacional del Cibao",
@@ -300,6 +300,17 @@
 - La reserva debe estar asociada a un vehículo del administrador autenticado.
 
 ### Estados de las reservas
+
+El esquema y pagos incluyen también `pendiente_pago`: una solicitud aceptada que
+espera el reporte de pago. El dueño la habilita con `PUT /reservas/:id/aceptar`
+(ADMIN, sin body). Solo admite reservas propias en estado `pendiente`, vuelve
+a verificar la disponibilidad y establece `paymentDueAt` a 48 horas.
+`PUT /pagos/:id/confirmar` cambia la reserva a `confirmada`; rechazar el pago
+la mantiene en `pendiente_pago`. El plazo queda registrado, sin cancelación
+automática por vencimiento en el flujo actual.
+Los IDs de reservas y vehículos son UUID. Consultar `backend/README-reservas.md`
+para los campos de respuesta y ejemplos del flujo implementado.
+
 | Estado | Significado |
 |---|---|
 | `pendiente` | Reserva solicitada, esperando gestión o confirmación. |

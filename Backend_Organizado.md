@@ -102,6 +102,13 @@ backend/
 
 ### 2.5 Reservas — `/reservas`
 
+Implementado en `backend/src/controllers/reservas.controller.js` y
+`backend/src/routes/reservas.routes.js`. Las rutas se montan en `/reservas`.
+Paso adicional para integrar pagos: `PUT /reservas/:id/aceptar` (ADMIN dueño
+del vehículo), que cambia `pendiente` a `pendiente_pago` y fija `paymentDueAt`
+a 48 horas. La confirmación se realiza mediante el módulo de pagos existente.
+Ver ejemplos y verificaciones en `backend/README-reservas.md`.
+
 | Método | Endpoint | Descripción | Acceso |
 |---|---|---|---|
 | POST | `/reservas` | Crear una reserva | CLIENTE |
