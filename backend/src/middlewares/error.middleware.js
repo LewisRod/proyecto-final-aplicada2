@@ -10,6 +10,11 @@ export const errorMiddleware = (error, req, res, next) => {
     return res.status(400).json({ error: "El cuerpo de la petición no es JSON válido" });
   }
 
+  // Errores de validación y reglas de negocio de los módulos.
+  if ([400, 401, 403, 404, 409].includes(error?.status)) {
+    return res.status(error.status).json({ error: error.message });
+  }
+
   // Prisma: valor duplicado en un campo @unique (email, placa, número…).
   if (error?.code === "P2002") {
     return res.status(409).json({ error: "Ya existe un registro con ese valor" });

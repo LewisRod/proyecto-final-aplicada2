@@ -1,57 +1,55 @@
 import prisma from "../db.js";
+import { ejecutarTransaccion, errorPeticion } from "../utils/transacciones.js";
 
-export const listarPagos = async (req, res) => {
-  try {
-    const pagos = await prisma.pago.findMany({
-      where: { reserva: { vehiculo: { createdById: req.usuario.id } } },
-      include: { reserva: { include: { vehiculo: true, cliente: true } } },
-    });
-
-    res.json(pagos);
-  } catch (error) {
-    res.status(500).json({ error: "Error al listar pagos" });
+const validarId = (id) => {
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    throw errorPeticion(400, "ID inválido: debe ser un UUID");
   }
 };
 
+export const listarPagos = async (req, res) => {
+  const pagos = await prisma.pago.findMany({
+    where: { reserva: { vehiculo: { createdById: req.usuario.id } } },
+    include: {
+      reserva: {
+        include: {
+          vehiculo: true,
+          cliente: { select: { id: true, nombre: true, email: true, telefono: true } },
+        },
+      },
+    },
+  });
+  res.json(pagos);
+};
 
 export const registrarPago = async (req, res) => {
-  try {
-    const { reservationId, metodoPago, referencia, comprobantePath, notas } = req.body
+  const { reservationId, metodoPago, referencia, comprobantePath, notas } = req.body ?? {};
+  if (!reservationId || !metodoPago) {
+    throw errorPeticion(400, "Reserva y metodo de pago requeridos");
+  }
+  validarId(reservationId);
+  if (!["Transferencia", "Efectivo"].includes(metodoPago)) {
+    throw errorPeticion(400, "Método de pago inválido");
+  }
 
-    if (!reservationId || !metodoPago) {
-      return res.status(400).json({ error: "Reserva y metodo de pago requeridos" })
-    }
-
-    const reserva = await prisma.reserva.findUnique({
-      where: { id: reservationId }
-    })
-
-    if (!reserva) {
-      return res.status(404).json({ error: "Reserva no encontrada" });
-    }
-
-    if (reserva.status !== "pendiente_pago") {
-      return res.status(400).json({ error: "La reserva no esta pendiente de pago" });
-    }
-
+  const pago = await ejecutarTransaccion(async (tx) => {
+    const reserva = await tx.reserva.findUnique({ where: { id: reservationId } });
+    if (!reserva) throw errorPeticion(404, "Reserva no encontrada");
     if (reserva.clientId !== req.usuario.id) {
-      return res.status(403).json({ error: "No tienes permiso para pagar esta reserva" });
+      throw errorPeticion(403, "No tienes permiso para pagar esta reserva");
+    }
+    if (reserva.status !== "pendiente_pago") {
+      throw errorPeticion(400, "La reserva no esta pendiente de pago");
     }
 
-    const pagoPendiente = await prisma.pago.findFirst({
-      where: { reservationId,estado: "pendiente"}
-    })
-
-
+    const pagoPendiente = await tx.pago.findFirst({
+      where: { reservationId, estado: "pendiente" },
+    });
     if (pagoPendiente) {
-      return res.status(400).json({ error: "La reserva ya tiene un pago pendiente" });
+      throw errorPeticion(400, "La reserva ya tiene un pago pendiente");
     }
 
-    if (!["Transferencia", "Efectivo"].includes(metodoPago)) {
-      return res.status(400).json({ error: "Método de pago invalido" });
-    }
-
-    const pago = await prisma.pago.create({
+    return tx.pago.create({
       data: {
         reservationId,
         monto: reserva.totalPrice,
@@ -62,109 +60,63 @@ export const registrarPago = async (req, res) => {
         createdById: req.usuario.id,
       },
     });
-
-    res.status(201).json(pago);
-  } catch (error) {
-    res.status(500).json({ error: "Error al registrar pago" });
-  }
-}
-
-
+  });
+  res.status(201).json(pago);
+};
 
 export const confirmarPago = async (req, res) => {
-  try {
-    const { id } = req.params
-
-    const pago = await prisma.pago.findUnique({
+  const { id } = req.params;
+  validarId(id);
+  await ejecutarTransaccion(async (tx) => {
+    const pago = await tx.pago.findUnique({
       where: { id },
-      include: { reserva: { include: { vehiculo: true }}}
-    })
-
-    if (!pago) {
-      return res.status(404).json({ error: "Pago no encontrado" });
-    }
-
-    if (pago.estado !== "pendiente") {
-      return res.status(400).json({ error: "El pago no está pendiente" });
-    }
-
+      include: { reserva: { include: { vehiculo: true } } },
+    });
+    if (!pago) throw errorPeticion(404, "Pago no encontrado");
     if (pago.reserva.vehiculo.createdById !== req.usuario.id) {
-      return res
-        .status(403)
-        .json({ error: "No tienes permiso para confirmar este pago" });
+      throw errorPeticion(403, "No tienes permiso para confirmar este pago");
+    }
+    if (pago.estado !== "pendiente") {
+      throw errorPeticion(400, "El pago no está pendiente");
+    }
+    if (pago.reserva.status !== "pendiente_pago") {
+      throw errorPeticion(409, "La reserva no está pendiente de pago");
     }
 
-    await prisma.$transaction([
-      prisma.pago.update({
-        where: { id },
-        data: { estado: "completado" }
-      }),
-
-      prisma.reserva.update({
-        where: { id: pago.reservationId },
-        data: { status: "confirmada" }
-      })
-    ])
-
-    res.json({ mensaje: "Pago confirmado correctamente" })
-  } catch (error) {
-    res.status(500).json({ error: "Error al confirmar pago" })
-  }
-}
-
-
-
+    await tx.pago.update({ where: { id }, data: { estado: "completado" } });
+    await tx.reserva.update({
+      where: { id: pago.reservationId },
+      data: { status: "confirmada" },
+    });
+  });
+  res.json({ mensaje: "Pago confirmado correctamente" });
+};
 
 export const rechazarPago = async (req, res) => {
-    try {
-      
-        const { id } = req.params;
-
-        const pago = await prisma.pago.findUnique({
-          where: { id },
-          include: {
-            reserva: {
-              include: {
-                vehiculo: true,
-              },
-            },
-          },
-        });
-
-
-        if (!pago) {
-          return res.status(404).json({ error: "Pago no encontrado" });
-        }
-
-        if (pago.estado !== "pendiente") {
-          return res.status(400).json({ error: "El pago no está pendiente" });
-        }
-
-        if (pago.reserva.vehiculo.createdById !== req.usuario.id) {
-          return res
-            .status(403)
-            .json({ error: "No tienes permiso para rechazar este pago" });
-        }
-
-        const { motivoRechazo } = req.body;
-
-        if (!motivoRechazo) {
-          return res
-            .status(400)
-            .json({ error: "El motivo del rechazo es requerido" });
-        }
-
-        const pagoActualizado = await prisma.pago.update({
-          where: { id },
-          data: {
-            estado: "fallido",
-            motivoRechazo,
-          },
-        });
-
-        res.json(pagoActualizado);
-
-  } catch (error) {
-    res.status(500).json({ error: "Error al rechazar pago" });
+  const { id } = req.params;
+  validarId(id);
+  const { motivoRechazo } = req.body ?? {};
+  if (typeof motivoRechazo !== "string" || !motivoRechazo.trim()) {
+    throw errorPeticion(400, "El motivo del rechazo es requerido");
   }
+
+  const pago = await ejecutarTransaccion(async (tx) => {
+    const actual = await tx.pago.findUnique({
+      where: { id },
+      include: { reserva: { include: { vehiculo: true } } },
+    });
+    if (!actual) throw errorPeticion(404, "Pago no encontrado");
+    if (actual.reserva.vehiculo.createdById !== req.usuario.id) {
+      throw errorPeticion(403, "No tienes permiso para rechazar este pago");
+    }
+    if (actual.estado !== "pendiente") {
+      throw errorPeticion(400, "El pago no está pendiente");
+    }
+    // Rechazar el comprobante permite reportar otro; no confirma la reserva.
+    return tx.pago.update({
+      where: { id },
+      data: { estado: "fallido", motivoRechazo: motivoRechazo.trim() },
+    });
+  });
+  res.json(pago);
 };
