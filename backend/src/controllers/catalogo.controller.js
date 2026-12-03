@@ -15,7 +15,9 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
             fechaInicio,
             fechaFin,
             orden,
-            sort
+            sort,
+            page = "1",
+            limit = "10"
         } = req.query;
 
         const where = {
@@ -76,6 +78,23 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
             };
         }
 
+        const pageNumber = Number(page);
+        const pageSize = Number(limit);
+
+        if (
+            !Number.isInteger(pageNumber) ||
+            !Number.isInteger(pageSize) ||
+            pageNumber < 1 ||
+            pageSize < 1 ||
+            pageSize > 50
+        ) {
+            return res.status(400).json({
+                error: "Los parámetros de paginación son inválidos."
+            });
+        }
+
+        const skip = (pageNumber - 1) * pageSize;
+
         const criterioOrden = orden || sort || "recientes";
         let orderBy;
 
@@ -106,6 +125,9 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
 
         const vehiculos = await prisma.vehiculo.findMany({
             where,
+            orderBy,
+            skip,
+            take: pageSize,
             select: {
                 id: true,
                 nombre: true,
@@ -121,8 +143,7 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
-            },
-            orderBy: { createdAt: "desc" }
+            }
         });
 
         res.json(vehiculos);
