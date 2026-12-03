@@ -2,14 +2,29 @@ import prisma from "../db.js";
 
 export const obtenerCatalogoVehiculos = async (req, res) => {
     try {
-        const {category, brand, transmission, fuelType, seats, precioMin, precioMax, buscar, fechaInicio, fechaFin} = req.query;
+        const {
+            category,
+            tipo,
+            brand,
+            transmission,
+            fuelType,
+            seats,
+            precioMin,
+            precioMax,
+            buscar,
+            fechaInicio,
+            fechaFin,
+            orden,
+            sort
+        } = req.query;
 
         const where = {
             status: "available"
         };
 
-        if (category) {
-            where.category = category;
+        const categoriaFiltro = category || tipo;
+        if (categoriaFiltro) {
+            where.category = categoriaFiltro;
         }
 
         if (brand) {
@@ -59,6 +74,34 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                     endDate: { gte: inicio }
                 }
             };
+        }
+
+        const criterioOrden = orden || sort || "recientes";
+        let orderBy;
+
+        switch (criterioOrden) {
+            case "precio_asc":
+                orderBy = { dailyPrice: "asc" };
+                break;
+            case "precio_desc":
+                orderBy = { dailyPrice: "desc" };
+                break;
+            case "anio_desc":
+                orderBy = { year: "desc" };
+                break;
+            case "anio_asc":
+                orderBy = { year: "asc" };
+                break;
+            case "marca_asc":
+                orderBy = { brand: "asc" };
+                break;
+            case "antiguos":
+                orderBy = { createdAt: "asc" };
+                break;
+            case "recientes":
+            default:
+                orderBy = { createdAt: "desc" };
+                break;
         }
 
         const vehiculos = await prisma.vehiculo.findMany({
