@@ -1,15 +1,15 @@
 import { getVehicles, getVehicle } from "../../../services/api.js";
 import { useQuery } from "@tanstack/react-query";
 
-export default function useVehicle(id) {
+export default function useVehicle(id = null, filter={}) {
     const handleGetVehicles = async () => {
-        const data = await getVehicles();
+        const data = await getVehicles(filter);
         if (!data) throw new Error("No se pudo obtener los vehículos");
         return Array.isArray(data) ? data : (data.vehiculos ?? []);
     };
 
     const getVehiclesQuery = useQuery({
-        queryKey: ["vehicles"],
+        queryKey: ["vehicles", filter],
         queryFn: handleGetVehicles,
         staleTime: 0,
         refetchOnMount: "always",

@@ -9,7 +9,7 @@ import {
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { theme } from "../../constants/Theme";
 
-const { colors, status, fontFamily, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
+const { colors, status, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
     theme;
 
 const STATUS_LABELS = {

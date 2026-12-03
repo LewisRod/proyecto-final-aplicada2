@@ -53,8 +53,34 @@ export const signup = (form) => {
 };
 
 //Vehicles
-export const getVehicles = () => {
-  return request("/catalogo/vehiculos", { method: "GET", isAuth: true });
+export const getVehicles = (filter ={}) => {
+  const params = new URLSearchParams();
+
+  if (filter.search) {
+    params.append("search", filter.search);
+  }
+
+  if (filter.fechaInicio) {
+    params.append("fechaInicio", filter.fechaInicio);
+  }
+
+  if (filter.fechaFinal) {
+    params.append("fechaFinal", filter.fechaFinal);
+  }
+
+  if (filter.sort) {
+    params.append("sort", filter.sort);
+  }
+
+  if (filter.categoria) {
+    params.append("categoria", filter.categoria);
+  }
+
+  if (filter.favoritos) {
+    params.append("favoritos", "true");
+  }
+
+  return request(`/catalogo/vehiculos?${params.toString()}`, { method: "GET", isAuth: true });
 };
 
 export const getVehiclesId = (id) => {
