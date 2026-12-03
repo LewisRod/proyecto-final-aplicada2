@@ -19,13 +19,14 @@ import AppCardCarSkeleton from "../../../components/ui/AppCardCarSkeleton.jsx";
 
 export default function Vehicle() {
   const SORT = [
-    { label: "Vehiculo recientes", sort: "recientes" },
-    { label: "Vehiculo Antiguos", sort: "antiguos" },
+    { label: "Vehículo recientes", sort: "recientes" },
+    { label: "Vehículo Antiguos", sort: "antiguos" },
     { label: "Menor Precio", sort: "precio_asc" },
     { label: "Mayor Precio", sort: "precio_desc" },
     { label: "Año Reciente", sort: "anio_desc" },
     { label: "Año Antiguo", sort: "anio_asc" },
   ];
+
   const [filter, setFilter] = useState({
     search: "",
     fechaInicio: "",
@@ -34,12 +35,14 @@ export default function Vehicle() {
     categoria: "",
     favoritos: false,
   });
+
   const { vehicles, isLoadingVehicles } = useVehicle(null, filter);
   const { vehicles: allVehicles } = useVehicle(null, {});
 
   const [categories, setCategories] = useState([]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showSortModal, setShowSortModal] = useState(false);
+
   useEffect(() => {
     if (!allVehicles?.length) return;
     const uniqueCategories = [
@@ -48,6 +51,11 @@ export default function Vehicle() {
 
     setCategories(uniqueCategories);
   }, [allVehicles]);
+
+  const activeSortLabel = filter.sort
+    ? SORT.find((item) => item.sort === filter.sort)?.label ?? SORT[0].label
+    : SORT[0].label;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <FlatList
@@ -74,14 +82,18 @@ export default function Vehicle() {
                 vehículos disponibles
               </Text>
 
-              <TouchableOpacity style={styles.sortPill} activeOpacity={0.7} onPress={() => setShowSortModal(true)}>
+              <TouchableOpacity
+                style={styles.sortPill}
+                activeOpacity={0.7}
+                onPress={() => setShowSortModal(true)}
+              >
                 <MaterialIcons
                   name="tune"
                   size={15}
                   color={theme.colors.primary}
                 />
 
-                <Text style={styles.sortPillText}>{filter.sort ? SORT.find(prev => prev.sort === filter.sort).label : SORT[0].label}</Text>
+                <Text style={styles.sortPillText}>{activeSortLabel}</Text>
 
                 <MaterialIcons
                   name="keyboard-arrow-down"
@@ -95,15 +107,16 @@ export default function Vehicle() {
         keyExtractor={(item) => String(item.id)}
         data={vehicles}
         renderItem={({ item }) => <AppCardCar vehicle={item} />}
+        ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
         ListEmptyComponent={
           !isLoadingVehicles ? (
-            <View style={{ gap: 16 }}>
+            <View style={{ gap: theme.spacing[4] }}>
               <AppCardCarSkeleton />
               <AppCardCarSkeleton />
               <AppCardCarSkeleton />
             </View>
           ) : (
-            <Text style={{ textAlign: "center", marginTop: 20 }}>
+            <Text style={styles.emptyText}>
               No se encontraron vehículos.
             </Text>
           )
@@ -125,9 +138,8 @@ export default function Vehicle() {
             style={styles.modalContent}
             onPress={(e) => e.stopPropagation()}
           >
-            {/* Encabezado */}
             <View style={styles.modalHeader}>
-              <View>
+              <View style={styles.modalHeaderText}>
                 <Text style={styles.modalEyebrow}>PREFERENCIAS</Text>
                 <Text style={styles.modalTitle}>Tipo de vehículo</Text>
                 <Text style={styles.modalSubtitle}>
@@ -139,52 +151,130 @@ export default function Vehicle() {
                 style={styles.closeButton}
                 onPress={() => setShowCategoryModal(false)}
               >
-                <MaterialIcons name="close" size={21} color="#555" />
+                <MaterialIcons
+                  name="close"
+                  size={20}
+                  color={theme.colors.mutedForeground}
+                />
               </TouchableOpacity>
             </View>
 
-            {/* Categorías */}
-            <View style={styles.categoryList}>
-              {categories.map((item, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.categoryItem}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setFilter((prev) => ({ ...prev, categoria: item }));
-                    setShowCategoryModal(false);
-                  }}
+            <View style={styles.optionList}>
+              <TouchableOpacity
+                style={[
+                  styles.optionItem,
+                  !filter.categoria && styles.optionItemSelected,
+                ]}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setFilter((prev) => ({ ...prev, categoria: "" }));
+                  setShowCategoryModal(false);
+                }}
+              >
+                <View
+                  style={[
+                    styles.optionIconBox,
+                    !filter.categoria && styles.optionIconBoxSelected,
+                  ]}
                 >
-                  <View style={styles.categoryIcon}>
-                    <MaterialIcons
-                      name="directions-car"
-                      size={21}
-                      color={theme.colors.primary}
-                    />
-                  </View>
+                  <MaterialIcons
+                    name="grid-view"
+                    size={19}
+                    color={
+                      !filter.categoria
+                        ? theme.colors.primaryForeground
+                        : theme.colors.primary
+                    }
+                  />
+                </View>
 
-                  <Text style={styles.categoryText}>{item}</Text>
+                <Text
+                  style={[
+                    styles.optionText,
+                    !filter.categoria && styles.optionTextSelected,
+                  ]}
+                >
+                  Todas las categorías
+                </Text>
 
+                {!filter.categoria ? (
+                  <MaterialIcons
+                    name="check-circle"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                ) : (
                   <MaterialIcons
                     name="chevron-right"
-                    size={22}
+                    size={20}
                     color={theme.colors.mutedForeground}
                   />
-                </TouchableOpacity>
-              ))}
-            </View>
+                )}
+              </TouchableOpacity>
 
-            {/* Acción */}
-            <TouchableOpacity
-              style={styles.modalButton}
-              onPress={() => setShowCategoryModal(false)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modalButtonText}>Cerrar</Text>
-            </TouchableOpacity>
+              {categories.map((item, index) => {
+                const selected = filter.categoria === item;
+
+                return (
+                  <TouchableOpacity
+                    key={`${item}-${index}`}
+                    style={[
+                      styles.optionItem,
+                      selected && styles.optionItemSelected,
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setFilter((prev) => ({ ...prev, categoria: item }));
+                      setShowCategoryModal(false);
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.optionIconBox,
+                        selected && styles.optionIconBoxSelected,
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="directions-car"
+                        size={19}
+                        color={
+                          selected
+                            ? theme.colors.primaryForeground
+                            : theme.colors.primary
+                        }
+                      />
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.optionText,
+                        selected && styles.optionTextSelected,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+
+                    {selected ? (
+                      <MaterialIcons
+                        name="check-circle"
+                        size={20}
+                        color={theme.colors.primary}
+                      />
+                    ) : (
+                      <MaterialIcons
+                        name="chevron-right"
+                        size={20}
+                        color={theme.colors.mutedForeground}
+                      />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
+
       <Modal
         visible={showSortModal}
         transparent
@@ -201,7 +291,7 @@ export default function Vehicle() {
             onPress={(e) => e.stopPropagation()}
           >
             <View style={styles.modalHeader}>
-              <View>
+              <View style={styles.modalHeaderText}>
                 <Text style={styles.modalEyebrow}>ORGANIZACIÓN</Text>
                 <Text style={styles.modalTitle}>Ordenar vehículos</Text>
                 <Text style={styles.modalSubtitle}>
@@ -213,11 +303,15 @@ export default function Vehicle() {
                 style={styles.closeButton}
                 onPress={() => setShowSortModal(false)}
               >
-                <MaterialIcons name="close" size={21} color="#555" />
+                <MaterialIcons
+                  name="close"
+                  size={20}
+                  color={theme.colors.mutedForeground}
+                />
               </TouchableOpacity>
             </View>
 
-            <View style={styles.categoryList}>
+            <View style={styles.optionList}>
               {SORT.map((item) => {
                 const selected = filter.sort === item.sort;
 
@@ -225,8 +319,8 @@ export default function Vehicle() {
                   <TouchableOpacity
                     key={item.sort}
                     style={[
-                      styles.sortOption,
-                      selected && styles.sortOptionSelected,
+                      styles.optionItem,
+                      selected && styles.optionItemSelected,
                     ]}
                     activeOpacity={0.7}
                     onPress={() => {
@@ -237,13 +331,18 @@ export default function Vehicle() {
                       setShowSortModal(false);
                     }}
                   >
-                    <View style={styles.sortOptionIcon}>
+                    <View
+                      style={[
+                        styles.optionIconBox,
+                        selected && styles.optionIconBoxSelected,
+                      ]}
+                    >
                       <MaterialIcons
                         name="sort"
-                        size={20}
+                        size={19}
                         color={
                           selected
-                            ? theme.colors.primary
+                            ? theme.colors.primaryForeground
                             : theme.colors.mutedForeground
                         }
                       />
@@ -251,8 +350,8 @@ export default function Vehicle() {
 
                     <Text
                       style={[
-                        styles.categoryText,
-                        selected && styles.sortOptionTextSelected,
+                        styles.optionText,
+                        selected && styles.optionTextSelected,
                       ]}
                     >
                       {item.label}
@@ -261,7 +360,7 @@ export default function Vehicle() {
                     {selected && (
                       <MaterialIcons
                         name="check-circle"
-                        size={21}
+                        size={20}
                         color={theme.colors.primary}
                       />
                     )}
@@ -269,17 +368,6 @@ export default function Vehicle() {
                 );
               })}
             </View>
-
-            <TouchableOpacity
-              style={styles.modalButton}
-              onPress={() => {
-                setFilter((prev) => ({ ...prev, sort: "" }));
-                setShowSortModal(false);
-              }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modalButtonText}>Restablecer orden</Text>
-            </TouchableOpacity>
           </Pressable>
         </Pressable>
       </Modal>
@@ -297,8 +385,6 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing[4],
     paddingBottom: theme.spacing[8],
   },
-
-  // 1. Cabecera
   headerSection: {
     marginBottom: theme.spacing[5],
   },
@@ -320,44 +406,11 @@ const styles = StyleSheet.create({
     letterSpacing: theme.letterSpacing.tight,
     marginBottom: theme.spacing[3],
   },
-  subtitle: {
-    fontFamily: theme.fontFamily.sans,
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.normal,
-    color: theme.colors.mutedForeground,
-    lineHeight: theme.lineHeight.tight,
-    marginBottom: theme.spacing[4],
-  },
-
-  // 2. Badges
-  badgesContainer: {
-    alignItems: "flex-start",
-    gap: theme.spacing[2],
-  },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: theme.colors.card,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.full,
-    paddingHorizontal: theme.spacing[3],
-    paddingVertical: 6,
-    gap: theme.spacing[2],
-  },
-  badgeText: {
-    fontFamily: theme.fontFamily.sans,
-    fontSize: theme.fontSize.xs,
-    fontWeight: theme.fontWeight.medium,
-    color: theme.colors.mutedForeground,
-  },
-
-  // 5. Barra de resultados
   resultsBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: theme.spacing[3],
+    marginBottom: theme.spacing[4],
   },
   resultsCountText: {
     fontFamily: theme.fontFamily.sans,
@@ -385,135 +438,132 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.foreground,
   },
+  cardSeparator: {
+    height: theme.spacing[4],
+  },
+  emptyText: {
+    fontFamily: theme.fontFamily.sans,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.mutedForeground,
+    textAlign: "center",
+    marginTop: theme.spacing[5],
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 18, 30, 0.55)",
+    backgroundColor: theme.colors.overlayDrawer,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: theme.spacing[5],
   },
-
   modalContent: {
     width: "100%",
+    maxWidth: 420,
     backgroundColor: theme.colors.card,
-    borderRadius: 24,
-    padding: 22,
-    elevation: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius["3xl"],
+    padding: theme.components.dialogPadding,
+    ...theme.shadows.xl,
   },
-
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 24,
+    gap: theme.spacing[3],
+    marginBottom: theme.spacing[5],
   },
-
+  modalHeaderText: {
+    flex: 1,
+  },
   modalEyebrow: {
+    fontFamily: theme.fontFamily.sans,
     fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    color: theme.colors.primary,
-    marginBottom: 7,
-  },
-
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: theme.colors.foreground,
-  },
-
-  modalSubtitle: {
-    fontSize: 12,
+    fontWeight: theme.fontWeight.extrabold,
+    letterSpacing: theme.letterSpacing.eyebrow,
+    textTransform: "uppercase",
     color: theme.colors.mutedForeground,
-    marginTop: 6,
+    marginBottom: theme.spacing[1],
   },
-
+  modalTitle: {
+    fontFamily: theme.fontFamily.heading,
+    fontSize: theme.fontSize.xl,
+    fontWeight: theme.fontWeight.extrabold,
+    color: theme.colors.foreground,
+    letterSpacing: theme.letterSpacing.tight,
+  },
+  modalSubtitle: {
+    fontFamily: theme.fontFamily.sans,
+    fontSize: theme.fontSize.xs,
+    lineHeight: theme.lineHeight.tight,
+    color: theme.colors.mutedForeground,
+    marginTop: theme.spacing[1],
+  },
   closeButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: theme.colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  categoryList: {
-    gap: 10,
-  },
-
-  categoryItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 13,
-    borderRadius: 15,
-    backgroundColor: theme.colors.background,
+    width: theme.components.iconSize,
+    height: theme.components.iconSize,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.secondary,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    gap: 12,
-  },
-
-  categoryIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: theme.colors.card,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  categoryText: {
+  optionList: {
+    gap: theme.spacing[2],
+  },
+  optionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 54,
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+    borderRadius: theme.radius.xl,
+    backgroundColor: theme.colors.secondary,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    gap: theme.spacing[3],
+  },
+  optionItemSelected: {
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.primary,
+  },
+  optionIconBox: {
+    width: theme.components.iconSize,
+    height: theme.components.iconSize,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.card,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  optionIconBoxSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  optionText: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: "600",
+    fontFamily: theme.fontFamily.sans,
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
     color: theme.colors.foreground,
   },
-
+  optionTextSelected: {
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.primary,
+  },
   modalButton: {
-    marginTop: 22,
-    height: 48,
-    borderRadius: 14,
+    marginTop: theme.spacing[5],
+    height: 44,
+    borderRadius: theme.radius.full,
     backgroundColor: theme.colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-
   modalButtonText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  sortOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 13,
-    minHeight: 66,
-    borderRadius: 15,
-    backgroundColor: theme.colors.background,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    gap: 12,
-  },
-
-  sortOptionSelected: {
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.primary + "12",
-  },
-
-  sortOptionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: theme.colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  sortOptionTextSelected: {
-    color: theme.colors.primary,
-    fontWeight: "800",
+    fontFamily: theme.fontFamily.sans,
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.primaryForeground,
   },
 });

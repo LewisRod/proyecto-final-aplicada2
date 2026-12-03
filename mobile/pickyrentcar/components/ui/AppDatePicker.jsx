@@ -1,48 +1,62 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import React from "react";
+import { View, StyleSheet } from "react-native";
+import { Calendar } from "react-native-calendars";
 import { theme } from "../../constants/Theme.js";
 
-const { colors, fontFamily, fontSize, fontWeight, spacing } = theme;
-
 export default function AppDatePicker({
-  label,
   value,
   onChangeDate,
   minimumDate,
 }) {
-  const [show, setShow] = useState(true);
-
   return (
     <View style={s.container}>
-      {label && <Text style={s.label}>{label}</Text>}
-
-      {show && (
-        <DateTimePicker
-          value={value ? new Date(value) : new Date()}
-          mode="date"
-          minimumDate={minimumDate}
-          onChange={(event, date) => {
-            if (event.type === "set" && date) {
-              onChangeDate(date);
-            }
-          }}
-        />
-      )}
+      <Calendar
+        style={s.calendar}
+        minDate={minimumDate}
+        onDayPress={(day) => {
+          onChangeDate(day.dateString);
+        }}
+        markedDates={
+          value
+            ? {
+                [value]: {
+                  selected: true,
+                  selectedColor: theme.colors.sky500,
+                  selectedTextColor: theme.colors.primaryForeground,
+                },
+              }
+            : {}
+        }
+        theme={{
+          calendarBackground: theme.colors.card,
+          todayTextColor: theme.colors.sky600,
+          arrowColor: theme.colors.sky500,
+          monthTextColor: theme.colors.primary,
+          dayTextColor: theme.colors.foreground,
+          textDisabledColor: theme.colors.mutedForeground,
+          textSectionTitleColor: theme.colors.mutedForeground,
+          selectedDayBackgroundColor: theme.colors.sky500,
+          selectedDayTextColor: theme.colors.primaryForeground,
+          textDayFontFamily: theme.fontFamily.sans,
+          textMonthFontFamily: theme.fontFamily.heading,
+          textDayHeaderFontFamily: theme.fontFamily.sans,
+          textDayFontWeight: theme.fontWeight.medium,
+          textMonthFontWeight: theme.fontWeight.bold,
+          textDayHeaderFontWeight: theme.fontWeight.semibold,
+        }}
+      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   container: {
-    flex: 1,
+    width: "100%",
+    minHeight: 340,
   },
 
-  label: {
-    fontFamily: fontFamily.sans,
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
-    color: colors.foreground,
-    marginBottom: spacing[1],
+  calendar: {
+    height: 340,
+    width: "100%",
   },
 });
