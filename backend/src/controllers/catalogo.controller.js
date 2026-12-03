@@ -2,7 +2,6 @@ import prisma from "../db.js";
 
 export const obtenerCatalogoVehiculos = async (req, res) => {
   try {
-
     const {
       search,
       fechaInicio,
@@ -12,40 +11,36 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
       favoritos,
     } = req.query;
 
+    
+    const where = {
+      status: "available",
+    };
 
+    
     if (search?.trim()) {
+      const term = search.trim();
       where.OR = [
-        {
-          brand: {
-            contains: search.trim(),
-            mode: "insensitive",
-          },
-        },
-        {
-          nombre: {
-            contains: search.trim(),
-            mode: "insensitive",
-          },
-        },
-        {
-          plate: {
-            contains: search.trim(),
-            mode: "insensitive",
-          },
-        },
+        { brand: { contains: term, mode: "insensitive" } },
+        { nombre: { contains: term, mode: "insensitive" } },
+        { plate: { contains: term, mode: "insensitive" } },
       ];
     }
 
-   
-    if (categoria) {
-      where.categoria =
-      {
+    
+    if (categoria?.trim() && categoria.trim() !== "todas") {
+      where.category = {
         contains: categoria.trim(),
         mode: "insensitive",
-      }
+      };
     }
 
+    
     if (favoritos === "true") {
+      if (!req.user?.id) {
+        return res.status(401).json({
+          error: "Debes iniciar sesión para ver tus favoritos",
+        });
+      }
       where.favoritos = {
         some: {
           usuarioId: req.user.id,
@@ -53,71 +48,58 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
       };
     }
 
-
+   
     if (fechaInicio && fechaFin) {
       const inicio = new Date(fechaInicio);
       const fin = new Date(fechaFin);
 
+      if (Number.isNaN(inicio.getTime()) || Number.isNaN(fin.getTime())) {
+        return res.status(400).json({
+          error: "Las fechas proporcionadas no son válidas",
+        });
+      }
+
       where.reservas = {
         none: {
-          estado: {
-            not: "confirmada",
+          status: {
+            notIn: ["cancelada", "finalizada"],
           },
-          fechaInicio: {
-            lt: fin,
-          },
-          fechaFin: {
-            gt: inicio,
-          },
+          startDate: { lte: fin },
+          endDate: { gte: inicio },
         },
       };
     }
 
 
     let orderBy;
-
     switch (sort) {
       case "precio_asc":
-        orderBy = {
-          precio: "asc",
-        };
+        orderBy = { dailyPrice: "asc" };
         break;
-
       case "precio_desc":
-        orderBy = {
-          precio: "desc",
-        };
+        orderBy = { dailyPrice: "desc" };
         break;
-
       case "antiguos":
-        orderBy = {
-          createdAt: "asc",
-        };
+        orderBy = { createdAt: "asc" };
         break;
-
       case "recientes":
-        orderBy = {
-          createdAt: "desc",
-        };
+      case "recomendados":
+        orderBy = { createdAt: "desc" };
         break;
-
       default:
         return res.status(400).json({
           error: "El ordenamiento solicitado no es válido",
         });
     }
 
-
     const vehiculos = await prisma.vehiculo.findMany({
       where,
       orderBy,
     });
-    return res.json({
-      vehiculos,
-    });
+
+    return res.json({ vehiculos });
   } catch (error) {
     console.error("Error al obtener vehículos:", error);
-
     return res.status(500).json({
       error: "Error interno al obtener vehículos",
     });
