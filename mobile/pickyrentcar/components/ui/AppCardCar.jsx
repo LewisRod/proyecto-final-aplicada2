@@ -102,10 +102,10 @@ export default function AppCardCar({ vehicle, onView, onFavorite }) {
                 <Text style={s.category}>
                     {category} · {year}
                 </Text>
-                <Text style={s.name}>{nombre || `${brand} ${model}`}</Text>
+                <Text style={s.name}>{`${brand} ${model}`}</Text>
                 {nombre && (brand || model) && (
                     <Text style={s.subtitle}>
-                        {brand} {model}
+                        {nombre}
                     </Text>
                 )}
             </View>

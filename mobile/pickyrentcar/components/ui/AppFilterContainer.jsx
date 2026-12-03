@@ -221,7 +221,7 @@ export default function AppFilterContainer({
                     ? filter.fechaInicio
                     : filter.fechaFinal
                 }
-                minimumDate={new Date().toISOString().split("T")[0]}
+          
                 onChangeDate={(date) =>
                   onFilter((prev) => ({
                     ...prev,

@@ -65,7 +65,7 @@ export const getVehicles = (filter ={}) => {
   }
 
   if (filter.fechaFinal) {
-    params.append("fechaFinal", filter.fechaFinal);
+    params.append("fechaFin", filter.fechaFinal);
   }
 
   if (filter.sort) {

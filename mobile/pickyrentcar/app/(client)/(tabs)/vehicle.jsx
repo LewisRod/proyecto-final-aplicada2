@@ -109,7 +109,7 @@ export default function Vehicle() {
         renderItem={({ item }) => <AppCardCar vehicle={item} />}
         ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
         ListEmptyComponent={
-          !isLoadingVehicles ? (
+          isLoadingVehicles ? (
             <View style={{ gap: theme.spacing[4] }}>
               <AppCardCarSkeleton />
               <AppCardCarSkeleton />
