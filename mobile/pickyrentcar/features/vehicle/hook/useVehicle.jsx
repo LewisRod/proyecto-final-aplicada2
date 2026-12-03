@@ -5,12 +5,14 @@ export default function useVehicle(id) {
     const handleGetVehicles = async () => {
         const data = await getVehicles();
         if (!data) throw new Error("No se pudo obtener los vehículos");
-        return data;
+        return Array.isArray(data) ? data : (data.vehiculos ?? []);
     };
 
     const getVehiclesQuery = useQuery({
         queryKey: ["vehicles"],
         queryFn: handleGetVehicles,
+        staleTime: 0,
+        refetchOnMount: "always",
     });
 
     const handleGetVehicle = async () => {
@@ -28,46 +30,7 @@ export default function useVehicle(id) {
     return {
         isLoadingVehicles: getVehiclesQuery.isLoading,
         errorVehicles: getVehiclesQuery.error,
-        vehicles: Array.isArray(getVehiclesQuery.data)
-            ? getVehiclesQuery.data
-            : (getVehiclesQuery.data?.vehiculos ?? []),
-
-        isLoadingVehicle: getVehicleQuery.isLoading,
-        errorVehicle: getVehicleQuery.error,
-        vehicle: getVehicleQuery.data ?? null,
-    };
-}
-
-export default function useVehicle(id) {
-    const handleGetVehicles = async () => {
-        const data = await getVehicles();
-        if (!data) throw new Error("No se pudo obtener los vehículos");
-        return data;
-    };
-
-    const getVehiclesQuery = useQuery({
-        queryKey: ["vehicles"],
-        queryFn: handleGetVehicles,
-    });
-
-    const handleGetVehicle = async () => {
-        const data = await getVehicle(id);
-        if (!data) throw new Error("Vehículo no encontrado");
-        return data;
-    };
-
-    const getVehicleQuery = useQuery({
-        queryKey: ["vehicle", id],
-        queryFn: handleGetVehicle,
-        enabled: !!id,
-    });
-
-    return {
-        isLoadingVehicles: getVehiclesQuery.isLoading,
-        errorVehicles: getVehiclesQuery.error,
-        vehicles: Array.isArray(getVehiclesQuery.data)
-            ? getVehiclesQuery.data
-            : (getVehiclesQuery.data?.vehiculos ?? []),
+        vehicles: getVehiclesQuery.data ?? [],
 
         isLoadingVehicle: getVehicleQuery.isLoading,
         errorVehicle: getVehicleQuery.error,
