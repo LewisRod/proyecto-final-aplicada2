@@ -1,61 +1,149 @@
 import prisma from "../db.js";
 
 export const obtenerCatalogoVehiculos = async (req, res) => {
-  try {
-    const {
-      search,
-      fechaInicio,
-      fechaFin,
-      sort = "recientes",
-      categoria,
-      favoritos,
-    } = req.query;
+    try {
+        const {
+            category,
+            tipo,
+            brand,
+            transmission,
+            fuelType,
+            seats,
+            precioMin,
+            precioMax,
+            buscar,
+            fechaInicio,
+            fechaFin,
+            orden,
+            sort,
+            page = "1",
+            limit = "10"
+        } = req.query;
 
-    
-    const where = {
-      status: "available",
-    };
+        const where = {
+            status: "available"
+        };
 
-    
-    if (search?.trim()) {
-      const term = search.trim();
-      where.OR = [
-        { brand: { contains: term, mode: "insensitive" } },
-        { nombre: { contains: term, mode: "insensitive" } },
-        { plate: { contains: term, mode: "insensitive" } },
-      ];
-    }
+        const categoriaFiltro = category || tipo;
+        if (categoriaFiltro) {
+            where.category = categoriaFiltro;
+        }
 
-    
-    if (categoria?.trim() && categoria.trim() !== "todas") {
-      where.category = {
-        contains: categoria.trim(),
-        mode: "insensitive",
-      };
-    }
+        if (brand) {
+            where.brand = {contains: brand, mode: "insensitive"};
+        }
 
-    
-    if (favoritos === "true") {
-      if (!req.user?.id) {
-        return res.status(401).json({
-          error: "Debes iniciar sesión para ver tus favoritos",
-        });
-      }
-      where.favoritos = {
-        some: {
-          usuarioId: req.user.id,
-        },
-      };
-    }
+        if (transmission) {
+            where.transmission = transmission;
+        }
 
-   
-    if (fechaInicio && fechaFin) {
-      const inicio = new Date(fechaInicio);
-      const fin = new Date(fechaFin);
+        if (fuelType) {
+            where.fuelType = fuelType;
+        }
 
-      if (Number.isNaN(inicio.getTime()) || Number.isNaN(fin.getTime())) {
-        return res.status(400).json({
-          error: "Las fechas proporcionadas no son válidas",
+        if (seats) {
+            where.seats = parseInt(seats);
+        }
+
+        if (precioMin || precioMax) {
+            where.dailyPrice = {};
+            if (precioMin) where.dailyPrice.gte = parseFloat(precioMin);
+            if (precioMax) where.dailyPrice.lte = parseFloat(precioMax);
+        }
+
+        if (buscar) {
+            where.OR = [
+                { nombre: { contains: buscar, mode: "insensitive"} },
+                { brand: { contains: buscar, mode: "insensitive"} },
+                { model: { contains: buscar, mode: "insensitive"} }
+            ];
+        }
+
+        if (fechaInicio && fechaFin) {
+            const inicio = new Date(fechaInicio);
+            const fin = new Date(fechaFin);
+
+            if (inicio > fin) {
+                return res.status(400).json({ error: "La fecha de inicio no puede ser mayor que la fecha de fin."});
+            }
+
+            where.reservas = {
+                none: {
+                    status: {
+                        notIn: ["cancelada", "finalizada"]
+                    },
+                    startDate: { lte: fin },
+                    endDate: { gte: inicio }
+                }
+            };
+        }
+
+        const pageNumber = Number(page);
+        const pageSize = Number(limit);
+
+        if (
+            !Number.isInteger(pageNumber) ||
+            !Number.isInteger(pageSize) ||
+            pageNumber < 1 ||
+            pageSize < 1 ||
+            pageSize > 50
+        ) {
+            return res.status(400).json({
+                error: "Los parámetros de paginación son inválidos."
+            });
+        }
+
+        const skip = (pageNumber - 1) * pageSize;
+
+        const criterioOrden = orden || sort || "recientes";
+        let orderBy;
+
+        switch (criterioOrden) {
+            case "precio_asc":
+                orderBy = { dailyPrice: "asc" };
+                break;
+            case "precio_desc":
+                orderBy = { dailyPrice: "desc" };
+                break;
+            case "anio_desc":
+                orderBy = { year: "desc" };
+                break;
+            case "anio_asc":
+                orderBy = { year: "asc" };
+                break;
+            case "marca_asc":
+                orderBy = { brand: "asc" };
+                break;
+            case "antiguos":
+                orderBy = { createdAt: "asc" };
+                break;
+            case "recientes":
+            default:
+                orderBy = { createdAt: "desc" };
+                break;
+        }
+
+        const vehiculos = await prisma.vehiculo.findMany({
+            where,
+            orderBy,
+            skip,
+            take: pageSize,
+            select: {
+                id: true,
+                nombre: true,
+                brand: true,
+                model: true,
+                year: true,
+                color: true,
+                seats: true,
+                dailyPrice: true,
+                transmission: true,
+                fuelType: true,
+                category: true,
+                notes: true,
+                imageUrls: true,
+                status: true,
+            }
         });
       }
 
