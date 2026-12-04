@@ -1,4 +1,3 @@
-// screens/Vehicle.js (o CatalogScreen.js)
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -11,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useNavigation } from "expo-router";
 import { theme } from "../../../constants/Theme.js";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar";
@@ -18,6 +18,8 @@ import AppFilterContainer from "../../../components/ui/AppFilterContainer.jsx";
 import AppCardCarSkeleton from "../../../components/ui/AppCardCarSkeleton.jsx";
 
 export default function Vehicle() {
+  const navigation = useNavigation();
+
   const SORT = [
     { label: "Vehículo recientes", sort: "recientes" },
     { label: "Vehículo Antiguos", sort: "antiguos" },
@@ -52,8 +54,22 @@ export default function Vehicle() {
     setCategories(uniqueCategories);
   }, [allVehicles]);
 
+  const irAReservar = (v) => {
+    navigation.navigate("reserve", {
+      id: v.id,
+      nombre: v.nombre || "",
+      brand: v.brand || "",
+      model: v.model || "",
+      category: v.category || "",
+      year: String(v.year || ""),
+      plate: v.plate || "",
+      dailyPrice: String(v.dailyPrice || 0),
+      status: v.status || "available",
+    });
+  };
+
   const activeSortLabel = filter.sort
-    ? SORT.find((item) => item.sort === filter.sort)?.label ?? SORT[0].label
+    ? (SORT.find((item) => item.sort === filter.sort)?.label ?? SORT[0].label)
     : SORT[0].label;
 
   return (
@@ -106,7 +122,9 @@ export default function Vehicle() {
         }
         keyExtractor={(item) => String(item.id)}
         data={vehicles}
-        renderItem={({ item }) => <AppCardCar vehicle={item} />}
+        renderItem={({ item }) => (
+          <AppCardCar vehicle={item} onReserve={irAReservar} />
+        )}
         ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
         ListEmptyComponent={
           isLoadingVehicles ? (
@@ -116,9 +134,7 @@ export default function Vehicle() {
               <AppCardCarSkeleton />
             </View>
           ) : (
-            <Text style={styles.emptyText}>
-              No se encontraron vehículos.
-            </Text>
+            <Text style={styles.emptyText}>No se encontraron vehículos.</Text>
           )
         }
       />
@@ -545,11 +561,17 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: theme.fontFamily.sans,
     fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.foreground,
-  },
-  optionTextSelected: {
-    fontWeight: theme.fontWeight.bold,
+    optionText: {
+      flex: 1,
+      fontFamily: theme.fontFamily.sans,
+      fontSize: theme.fontSize.sm,
+      fontWeight: theme.fontWeight.semibold,
+      color: theme.colors.foreground,
+    },
+    optionTextSelected: {
+      fontWeight: theme.fontWeight.bold,
+      color: theme.colors.primary,
+    },
     color: theme.colors.primary,
   },
   modalButton: {

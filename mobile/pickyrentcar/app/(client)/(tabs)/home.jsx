@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar.jsx";
 import { theme } from "../../../constants/Theme";
-import AppButton from "../../../components/ui/AppButton"
+import AppButton from "../../../components/ui/AppButton";
 
 const { colors, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
 
@@ -115,13 +115,13 @@ export default function Home() {
                 </View>
 
                 {vehicles.length > 0 && (
-                <View style={s.section}>
-                    <View style={s.sectionHeader}>
-                        <View>
-                            <Text style={s.eyebrow}>NUESTRA FLOTA</Text>
-                            <Text style={s.sectionTitle}>Elige cómo quieres viajar</Text>
+                    <View style={s.section}>
+                        <View style={s.sectionHeader}>
+                            <View>
+                                <Text style={s.eyebrow}>NUESTRA FLOTA</Text>
+                                <Text style={s.sectionTitle}>Elige cómo quieres viajar</Text>
+                            </View>
                         </View>
-                    </View>
 
                     <View style={s.list}>
                         {vehicles.slice(0, 3).map((v) => (

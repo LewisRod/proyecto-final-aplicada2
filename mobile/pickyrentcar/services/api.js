@@ -84,9 +84,33 @@ export const getVehicles = (filter ={}) => {
 };
 
 export const getVehiclesId = (id) => {
-  return request(`/vehiculos/${id}`, { method: "GET", isAuth: true });
+  return request(`/catalogo/vehiculos/${id}`, { method: "GET", isAuth: true });
 };
 
 //Profile
 
 //Bookings
+export const getBookings = () => {
+  return request("/reservas", { method: "GET", isAuth: true });
+};
+
+export const getVehicleReservations = (vehicleId) => {
+  return request(`/vehiculos/${vehicleId}/reservas`, {
+    method: "GET",
+    isAuth: true,
+  });
+};
+
+export const createBooking = (form) => {
+  return request("/reservas", {
+    method: "POST",
+    isAuth: true,
+    body: {
+      vehiculoId: form.vehiculoId || form.vehicleId,
+      fechaInicio: form.fechaInicio || form.startDate,
+      fechaFin: form.fechaFin || form.endDate,
+      notas: form.notas ?? form.notes ?? null,
+      ubicacion: form.ubicacion ?? null,
+    },
+  });
+};

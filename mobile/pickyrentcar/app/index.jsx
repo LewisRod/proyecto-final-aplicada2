@@ -1,15 +1,57 @@
-import {Redirect} from "expo-router"
-import useAuth from "../context/AuthContext"
-import { ActivityIndicator } from "react-native";
+import { Redirect } from "expo-router";
+import useAuth from "../context/AuthContext";
+import { ActivityIndicator, Image, View, StyleSheet } from "react-native";
+import { useEffect, useState } from "react";
+import { theme } from "../constants/Theme.js";
 
-export default function DefaultScreen(){
-    const {isCheckingSession, token} = useAuth();
+export default function DefaultScreen() {
+  const { isCheckingSession, token } = useAuth();
+  const [minSplashDone, setMinSplashDone] = useState(false);
 
-    if(isCheckingSession){
-        return <ActivityIndicator size={30} color={"red"}/>
-    }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMinSplashDone(true);
+    }, 2000);
 
-    if(token)
-        return <Redirect href="/(client)/(tabs)/home"/>
-    return <Redirect href="/(auth)/login"/>
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (isCheckingSession || !minSplashDone) {
+    return (
+      <View style={styles.container}>
+        <Image
+          source={require("../assets/images/PickyRentCa-ico.png")}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+        <ActivityIndicator
+          size={30}
+          color={theme.colors.sidebarPrimary}
+          style={styles.loader}
+        />
+      </View>
+    );
+  }
+
+  if (token) {
+    return <Redirect href="/(client)/(tabs)/home" />;
+  }
+
+  return <Redirect href="/(auth)/login" />;
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.background || theme.colors.black,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  logo: {
+    width: 140,
+    height: 140,
+  },
+  loader: {
+    marginTop: 20,
+  },
+});
