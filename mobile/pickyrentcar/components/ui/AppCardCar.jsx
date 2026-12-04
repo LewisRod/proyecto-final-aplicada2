@@ -7,9 +7,10 @@ import {
     View,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { theme } from "../../constants/Theme";
+import { theme } from "../../constants/Theme.js";
+import {router} from "expo-router"
 
-const { colors, status, fontFamily, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
+const { colors, status, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
     theme;
 
 const STATUS_LABELS = {
@@ -19,6 +20,7 @@ const STATUS_LABELS = {
 };
 
 export default function AppCardCar({ vehicle, onView, onFavorite }) {
+    
     const {
         nombre,
         brand,
@@ -102,10 +104,10 @@ export default function AppCardCar({ vehicle, onView, onFavorite }) {
                 <Text style={s.category}>
                     {category} · {year}
                 </Text>
-                <Text style={s.name}>{nombre || `${brand} ${model}`}</Text>
+                <Text style={s.name}>{`${brand} ${model}`}</Text>
                 {nombre && (brand || model) && (
                     <Text style={s.subtitle}>
-                        {brand} {model}
+                        {nombre}
                     </Text>
                 )}
             </View>
@@ -137,7 +139,7 @@ export default function AppCardCar({ vehicle, onView, onFavorite }) {
                     <TouchableOpacity
                         style={s.viewBtn}
                         activeOpacity={0.8}
-                        onPress={() => onView?.(vehicle)}
+                        onPress={() => router.push(`/(client)/vehicle/${vehicle.id}`)}
                     >
                         <Text style={s.viewBtnText}>Ver vehículo</Text>
                         <MaterialIcons name="arrow-forward" size={14} color={colors.primaryForeground} />
