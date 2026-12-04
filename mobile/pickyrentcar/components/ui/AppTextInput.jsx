@@ -9,8 +9,7 @@ import {
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { theme } from "../../constants/Theme.js";
 
-const { colors, fontFamily, fontSize, fontWeight, radius, spacing, components } =
-  theme;
+const { colors, fontFamily, fontSize, fontWeight, radius, spacing } = theme;
 
 export default function TextInputComponent({
   label,
@@ -90,25 +89,25 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing[1],
-    marginBottom: spacing[1],
+    marginBottom: spacing[2],
   },
 
   label: {
     fontFamily: fontFamily.sans,
     fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
+    fontWeight: fontWeight.bold,
     color: colors.foreground,
   },
 
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: components.inputHeight,
-    backgroundColor: colors.inputBg30,
+    height: 46,
+    backgroundColor: colors.secondary,
     borderWidth: 1,
-    borderColor: colors.input,
-    borderRadius: radius["4xl"],
-    paddingHorizontal: spacing[3],
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing[4],
   },
 
   leftIcon: {
@@ -118,8 +117,9 @@ const s = StyleSheet.create({
   input: {
     flex: 1,
     fontFamily: fontFamily.sans,
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
     color: colors.foreground,
-    paddingVertical: spacing[2],
+    paddingVertical: 0,
   },
 });
