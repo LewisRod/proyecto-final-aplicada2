@@ -3,11 +3,15 @@ import { Tabs } from "expo-router";
 import { theme } from "../../../constants/Theme.js";
 
 const activeColor = theme.colors.sidebarPrimary;
-const inactiveColor = theme.colors.mutedForeground; 
+const inactiveColor = theme.colors.mutedForeground;
 
 export default function TabsScreen() {
   return (
+
     <Tabs
+
+      backBehavior="history"
+
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: activeColor,
@@ -24,6 +28,7 @@ export default function TabsScreen() {
         },
       }}
     >
+      
       <Tabs.Screen
         name="home"
         options={{
@@ -37,6 +42,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="vehicle"
         options={{
@@ -74,6 +80,13 @@ export default function TabsScreen() {
               size={size}
             />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="reserve"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          tabBarStyle: { display: "none" },
         }}
       />
     </Tabs>

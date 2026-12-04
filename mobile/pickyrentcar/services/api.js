@@ -64,3 +64,32 @@ export const getVehiclesId = (id) => {
 //Profile
 
 //Bookings
+export const getBookings = () => {
+  return request("/reservas", { method: "GET", isAuth: true });
+};
+
+export const getVehicleReservations = (vehicleId) => {
+  return request(`/vehiculos/${vehicleId}/reservas`, {
+    method: "GET",
+    isAuth: true,
+  });
+};
+
+export const createBooking = (form) => {
+  return request("/reservas", {
+    method: "POST",
+    isAuth: true,
+    body: {
+      vehicleId: form.vehicleId,
+      clientName: form.clientName,
+      clientEmail: form.clientEmail,
+      clientPhone: form.clientPhone,
+      startDate: form.startDate,
+      endDate: form.endDate,
+      days: form.days,
+      dailyPrice: form.dailyPrice,
+      totalPrice: form.totalPrice,
+      notes: form.notes || null,
+    },
+  });
+};
