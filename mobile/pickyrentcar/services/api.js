@@ -76,8 +76,8 @@ export const getVehicles = (filter ={}) => {
     params.append("categoria", filter.categoria);
   }
 
-  if (filter.favoritos) {
-    params.append("favoritos", "true");
+  if (filter.favoritos === true) {
+    params.append("favoritos", true);
   }
 
   return request(`/catalogo/vehiculos?${params.toString()}`, { method: "GET", isAuth: true });
