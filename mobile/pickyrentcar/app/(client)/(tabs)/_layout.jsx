@@ -35,6 +35,7 @@ export default function TabsScreen() {
           fontSize: theme.fontSize.xs,
           fontWeight: theme.fontWeight.medium,
         },
+        animation:"fade"
       }}
     >
       <Tabs.Screen
