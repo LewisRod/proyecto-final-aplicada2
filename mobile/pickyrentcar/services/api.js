@@ -84,7 +84,7 @@ export const getVehicles = (filter ={}) => {
 };
 
 export const getVehiclesId = (id) => {
-  return request(`/vehiculos/${id}`, { method: "GET", isAuth: true });
+  return request(`/catalogo/vehiculos/${id}`, { method: "GET", isAuth: true });
 };
 
 //Profile

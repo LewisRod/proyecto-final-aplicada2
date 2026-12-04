@@ -1,4 +1,4 @@
-import { getVehicles, getVehicle } from "../../../services/api.js";
+import { getVehicles, getVehiclesId } from "../../../services/api.js";
 import { useQuery } from "@tanstack/react-query";
 
 export default function useVehicle(id = null, filter={}) {
@@ -16,7 +16,7 @@ export default function useVehicle(id = null, filter={}) {
     });
 
     const handleGetVehicle = async () => {
-        const data = await getVehicle(id);
+        const data = await getVehiclesId(id);
         if (!data) throw new Error("Vehículo no encontrado");
         return data;
     };
