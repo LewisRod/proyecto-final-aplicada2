@@ -213,7 +213,6 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.xs,
     fontWeight: theme.fontWeight.bold,
   },
-
   counterBadge: {
     position: "absolute",
     top: theme.spacing[3],
@@ -248,17 +247,19 @@ const styles = StyleSheet.create({
   nextButton: {
     right: theme.spacing[3],
   },
-
-  /* Dots inferiores */
   dotsContainer: {
     position: "absolute",
     bottom: theme.spacing[3],
-    left: 0,
-    right: 0,
+    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.black,
+    ...theme.shadows.sm,
   },
   dot: {
     height: 6,
