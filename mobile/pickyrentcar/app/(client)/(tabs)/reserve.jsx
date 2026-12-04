@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,13 +7,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import { theme } from "../../../constants/Theme";
 import useAuth from "../../../context/AuthContext";
 import AppButton from "../../../components/ui/AppButton";
 import AppTextInput from "../../../components/ui/AppTextInput";
+import RangeCalendar from "../../../components/ui/RangeCalendar";
 import ModalConfirmBooking from "../../../components/ui/ModalConfirmBooking";
 import ModalBookingCompleted from "../../../components/ui/ModalBookingCompleted";
 import {
@@ -54,6 +53,7 @@ const formatApiDate = (fecha) => {
 };
 
 const calculateDays = (inicio, fin) => {
+  if (!inicio || !fin) return 0;
   const a = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
   const b = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate());
   return Math.max(1, Math.round((b - a) / 86400000));
@@ -90,7 +90,6 @@ export default function Reserve() {
   const hoy = new Date();
   const [fechaInicio, setFechaInicio] = useState(hoy);
   const [fechaFin, setFechaFin] = useState(addDays(hoy, 1));
-  const [selectorActivo, setSelectorActivo] = useState(null);
 
   const [nombreCliente, setNombreCliente] = useState(usuario?.nombre || "");
   const [telefonoCliente, setTelefonoCliente] = useState(
@@ -103,34 +102,24 @@ export default function Reserve() {
 
   const dias = calculateDays(fechaInicio, fechaFin);
   const precioTotal = dias * vehiculo.precioDia;
-  const textoDias = `${dias} ${dias === 1 ? "día" : "días"}`;
+  const textoDias =
+    dias > 0 ? `${dias} ${dias === 1 ? "día" : "días"}` : "Elige devolución";
   const textoVehiculo = vehiculo.placa
     ? `${vehiculo.nombre} (${vehiculo.placa})`
     : vehiculo.nombre;
-  const textoFechas = `${formatDate(fechaInicio)} – ${formatDate(fechaFin)} (${textoDias})`;
+  const textoFechas =
+    fechaInicio && fechaFin
+      ? `${formatDate(fechaInicio)} – ${formatDate(fechaFin)} (${textoDias})`
+      : "";
   const estadoColor = vehiculo.disponible
     ? status.disponible
     : status.cancelada;
 
-  const alternarSelector = (tipo) => {
-    setSelectorActivo((actual) => (actual === tipo ? null : tipo));
-  };
-
-  const manejarCambioFecha = (evento, fechaElegida) => {
-    const tipo = selectorActivo;
-    if (Platform.OS === "android") setSelectorActivo(null);
-    if (evento.type === "dismissed" || !fechaElegida) return;
-
-    if (tipo === "inicio") {
-      setFechaInicio(fechaElegida);
-      if (fechaElegida >= fechaFin) setFechaFin(addDays(fechaElegida, 1));
-    } else if (tipo === "fin") {
-      setFechaFin(fechaElegida);
-    }
-  };
-
   const abrirConfirmacion = () => {
     if (!vehiculo.id) return setError("Selecciona un vehículo primero.");
+    if (!fechaInicio || !fechaFin) {
+      return setError("Selecciona recogida y devolución.");
+    }
     if (!nombreCliente.trim() || !telefonoCliente.trim()) {
       return setError("Completa tu nombre y teléfono.");
     }
@@ -140,9 +129,9 @@ export default function Reserve() {
   };
 
   const manejarConfirmar = () => {
-    if (!vehiculo.id) {
+    if (!vehiculo.id || !fechaInicio || !fechaFin) {
       setMostrarConfirmacion(false);
-      setError("No se encontró el ID del vehículo.");
+      setError("No se encontró el ID del vehículo o las fechas.");
       return;
     }
 
@@ -251,73 +240,32 @@ export default function Reserve() {
           <View style={s.bookingRow}>
             <View style={s.bookingField}>
               <Text style={s.bookingLabel}>RECOGIDA</Text>
-              <TouchableOpacity
-                style={[
-                  s.bookingInput,
-                  selectorActivo === "inicio" && s.bookingInputActive,
-                ]}
-                onPress={() => alternarSelector("inicio")}
-              >
+              <View style={s.bookingInput}>
                 <Text style={s.bookingValue} numberOfLines={1}>
-                  {formatDate(fechaInicio)}
+                  {fechaInicio ? formatDate(fechaInicio) : "Elige fecha"}
                 </Text>
-                <MaterialIcons
-                  name={
-                    selectorActivo === "inicio" ? "expand-less" : "expand-more"
-                  }
-                  size={16}
-                  color={colors.mutedForeground}
-                />
-              </TouchableOpacity>
+              </View>
             </View>
 
             <View style={s.bookingField}>
               <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
-              <TouchableOpacity
-                style={[
-                  s.bookingInput,
-                  selectorActivo === "fin" && s.bookingInputActive,
-                ]}
-                onPress={() => alternarSelector("fin")}
-              >
+              <View style={s.bookingInput}>
                 <Text style={s.bookingValue} numberOfLines={1}>
-                  {formatDate(fechaFin)}
+                  {fechaFin ? formatDate(fechaFin) : "Elige fecha"}
                 </Text>
-                <MaterialIcons
-                  name={
-                    selectorActivo === "fin" ? "expand-less" : "expand-more"
-                  }
-                  size={16}
-                  color={colors.mutedForeground}
-                />
-              </TouchableOpacity>
+              </View>
             </View>
           </View>
 
-          {selectorActivo && (
-            <View style={s.contenedorCalendario}>
-              <DateTimePicker
-                value={selectorActivo === "inicio" ? fechaInicio : fechaFin}
-                mode="date"
-                display={Platform.OS === "ios" ? "inline" : "default"}
-                themeVariant="light"
-                accentColor={colors.slate900}
-                locale="es-DO"
-                minimumDate={
-                  selectorActivo === "inicio" ? hoy : addDays(fechaInicio, 1)
-                }
-                onChange={manejarCambioFecha}
-              />
-              {Platform.OS === "ios" && (
-                <TouchableOpacity
-                  style={s.botonListo}
-                  onPress={() => setSelectorActivo(null)}
-                >
-                  <Text style={s.textoBotonListo}>Listo</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
+          <RangeCalendar
+            startDate={fechaInicio}
+            endDate={fechaFin}
+            minDate={hoy}
+            onChangeRange={({ startDate, endDate }) => {
+              setFechaInicio(startDate);
+              setFechaFin(endDate);
+            }}
+          />
 
           <View style={s.filaResumen}>
             <View style={s.resumenIzquierda}>
@@ -379,7 +327,7 @@ export default function Reserve() {
           title="Confirmar reserva"
           onAction={abrirConfirmacion}
           isLoading={cargando}
-          disabled={!vehiculo.disponible}
+          disabled={!vehiculo.disponible || !fechaFin}
           style={s.botonConfirmar}
         />
       </SafeAreaView>
@@ -543,35 +491,10 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing[3],
     paddingVertical: spacing[2] + 2,
   },
-  bookingInputActive: {
-    borderColor: colors.slate900,
-    backgroundColor: colors.white,
-  },
   bookingValue: {
     fontSize: fontSize.xs,
     fontWeight: fontWeight.medium,
     color: colors.foreground,
-  },
-  contenedorCalendario: {
-    backgroundColor: colors.white,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing[2],
-    overflow: "hidden",
-  },
-  botonListo: {
-    alignSelf: "flex-end",
-    paddingVertical: spacing[2],
-    paddingHorizontal: spacing[4],
-    backgroundColor: colors.slate900,
-    borderRadius: radius.lg,
-    marginTop: spacing[1],
-  },
-  textoBotonListo: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.semibold,
-    color: colors.white,
   },
   filaResumen: {
     flexDirection: "row",
