@@ -1,4 +1,3 @@
-// screens/VehicleDetailScreen.js
 import React, { useState } from "react";
 import {
   View,
@@ -19,6 +18,27 @@ export default function VehicleDetailScreen() {
   const [isFavorite, setIsFavorite] = useState(false);
   const { id } = useLocalSearchParams();
   const { vehicle, isLoadingVehicle } = useVehicle(id, {});
+
+  const isAvailable = (vehicle?.status || "available") === "available";
+
+  const irAReservar = () => {
+    if (!vehicle?.id) return;
+    router.push({
+      pathname: "/(client)/(tabs)/reserve",
+      params: {
+        id: String(vehicle.id),
+        nombre: vehicle.nombre || "",
+        brand: vehicle.brand || "",
+        model: vehicle.model || "",
+        category: vehicle.category || "",
+        year: String(vehicle.year || ""),
+        plate: vehicle.plate || "",
+        dailyPrice: String(vehicle.dailyPrice || 0),
+        status: vehicle.status || "available",
+      },
+    });
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       {isLoadingVehicle ? (
@@ -36,7 +56,7 @@ export default function VehicleDetailScreen() {
                 size={20}
                 color={theme.colors.foreground}
               />
-              <Text style={styles.backText}>Volver al catálogo</Text>
+              <Text style={styles.backText}>Volver</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -45,13 +65,9 @@ export default function VehicleDetailScreen() {
               activeOpacity={0.7}
             >
               <Ionicons
-                name={isFavorite ? "heart" : "heart"}
+                name={isFavorite ? "heart" : "heart-outline"}
                 size={16}
-                color={
-                  isFavorite
-                    ? theme.colors.destructive
-                    : theme.colors.destructive
-                }
+                color={theme.colors.destructive}
               />
               <Text style={styles.favoriteText}>Favorito</Text>
             </TouchableOpacity>
@@ -144,11 +160,14 @@ export default function VehicleDetailScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.reserveButton}
+              style={[styles.reserveButton, !isAvailable && styles.reserveButtonDisabled]}
               activeOpacity={0.85}
-              onPress={() => console.log("Reservar vehículo")}
+              disabled={!isAvailable}
+              onPress={irAReservar}
             >
-              <Text style={styles.reserveButtonText}>Reservar ahora</Text>
+              <Text style={styles.reserveButtonText}>
+                {isAvailable ? "Reservar ahora" : "No disponible"}
+              </Text>
               <Ionicons
                 name="arrow-forward"
                 size={16}
@@ -212,7 +231,6 @@ const styles = StyleSheet.create({
     padding: theme.spacing[5],
     paddingBottom: theme.spacing[10],
   },
-
   titleSection: {
     marginTop: theme.spacing[5],
     marginBottom: theme.spacing[5],
@@ -292,7 +310,7 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.foreground,
-    marginLeft: 21, 
+    marginLeft: 21,
   },
   footer: {
     flexDirection: "row",
@@ -338,6 +356,9 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing[3] + 2,
     borderRadius: theme.radius.full,
     ...theme.shadows.sm,
+  },
+  reserveButtonDisabled: {
+    opacity: 0.45,
   },
   reserveButtonText: {
     fontFamily: theme.fontFamily.sans,

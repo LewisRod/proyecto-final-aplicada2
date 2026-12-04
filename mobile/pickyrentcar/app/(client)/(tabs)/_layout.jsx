@@ -7,13 +7,12 @@ import useAuth from "../../../context/AuthContext";
 const activeColor = theme.colors.sidebarPrimary;
 const inactiveColor = theme.colors.mutedForeground;
 
-function getUserInitials(user) {
-  const rawName =
-    user?.nombre || user?.name || user?.fullName || user?.email || "";
-  const cleaned = String(rawName).trim();
-  if (!cleaned) return "?";
-  return cleaned.slice(0, 2).toUpperCase();
-}
+const getUserInitials = (user) => {
+  const name = user?.nombre || user?.name || user?.email || "";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase() || "U";
+};
 
 export default function TabsScreen() {
   const { user } = useAuth();
@@ -21,6 +20,7 @@ export default function TabsScreen() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: activeColor,
@@ -35,7 +35,7 @@ export default function TabsScreen() {
           fontSize: theme.fontSize.xs,
           fontWeight: theme.fontWeight.medium,
         },
-        animation:"fade"
+        animation: "fade",
       }}
     >
       <Tabs.Screen
@@ -51,6 +51,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="vehicle"
         options={{
@@ -64,6 +65,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="booking"
         options={{
@@ -77,6 +79,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="profile"
         options={{
@@ -124,6 +127,14 @@ export default function TabsScreen() {
               </View>
             );
           },
+        }}
+      />
+
+      <Tabs.Screen
+        name="reserve"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          tabBarStyle: { display: "none" },
         }}
       />
     </Tabs>

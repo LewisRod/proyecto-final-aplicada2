@@ -7,8 +7,8 @@ import {
     View,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { router } from "expo-router";
 import { theme } from "../../constants/Theme.js";
-import {router} from "expo-router"
 
 const { colors, status, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
     theme;
@@ -19,8 +19,7 @@ const STATUS_LABELS = {
     maintenance: "Mantenimiento",
 };
 
-export default function AppCardCar({ vehicle, onView, onFavorite }) {
-    
+export default function AppCardCar({ vehicle, onView, onReserve, onFavorite }) {
     const {
         nombre,
         brand,
@@ -40,6 +39,18 @@ export default function AppCardCar({ vehicle, onView, onFavorite }) {
     const mainImage = imageUrls?.[0];
     const photoCount = photosCount ?? imageUrls?.length ?? 0;
     const isAvailable = vehicleStatus === "available";
+
+    const goToDetail = () => {
+        if (onView) {
+            onView(vehicle);
+            return;
+        }
+        if (!vehicle?.id) return;
+        router.push({
+            pathname: "/(client)/vehicle/[id]",
+            params: { id: String(vehicle.id) },
+        });
+    };
 
     return (
         <View style={s.card}>
@@ -136,14 +147,37 @@ export default function AppCardCar({ vehicle, onView, onFavorite }) {
                             <Text style={s.priceUnit}> / día</Text>
                         </Text>
                     </View>
-                    <TouchableOpacity
-                        style={s.viewBtn}
-                        activeOpacity={0.8}
-                        onPress={() => router.push(`/(client)/vehicle/${vehicle.id}`)}
-                    >
-                        <Text style={s.viewBtnText}>Ver vehículo</Text>
-                        <MaterialIcons name="arrow-forward" size={14} color={colors.primaryForeground} />
-                    </TouchableOpacity>
+
+                    {onReserve ? (
+                        <View style={s.actionsRow}>
+                            <TouchableOpacity
+                                style={s.detailBtn}
+                                activeOpacity={0.8}
+                                onPress={goToDetail}
+                            >
+                                <Text style={s.detailBtnText}>Ver</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[s.viewBtn, !isAvailable && s.btnDisabled]}
+                                activeOpacity={0.8}
+                                disabled={!isAvailable}
+                                onPress={() => onReserve(vehicle)}
+                            >
+                                <Text style={s.viewBtnText}>Reservar</Text>
+                                <MaterialIcons name="arrow-forward" size={14} color={colors.primaryForeground} />
+                            </TouchableOpacity>
+                        </View>
+                    ) : (
+                        <TouchableOpacity
+                            style={s.viewBtn}
+                            activeOpacity={0.8}
+                            onPress={goToDetail}
+                        >
+                            <Text style={s.viewBtnText}>Ver vehículo</Text>
+                            <MaterialIcons name="arrow-forward" size={14} color={colors.primaryForeground} />
+                        </TouchableOpacity>
+                    )}
                 </View>
             </View>
         </View>
@@ -303,6 +337,24 @@ const s = StyleSheet.create({
         fontWeight: fontWeight.normal,
         color: colors.mutedForeground,
     },
+    actionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing[2],
+    },
+    detailBtn: {
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.secondary,
+        paddingHorizontal: spacing[3],
+        paddingVertical: spacing[2],
+        borderRadius: radius.full,
+    },
+    detailBtnText: {
+        color: colors.foreground,
+        fontSize: fontSize.xs,
+        fontWeight: fontWeight.semibold,
+    },
     viewBtn: {
         flexDirection: "row",
         alignItems: "center",
@@ -311,6 +363,9 @@ const s = StyleSheet.create({
         paddingHorizontal: spacing[4],
         paddingVertical: spacing[2],
         borderRadius: radius.full,
+    },
+    btnDisabled: {
+        opacity: 0.45,
     },
     viewBtnText: {
         color: colors.primaryForeground,
