@@ -46,10 +46,10 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
             };
         }
 
-        if (favoritos === "true" && req.user?.id) {
+        if (favoritos && req.usuario?.id) {
             where.favoritos = {
                 some: {
-                    userId: req.user.id
+                    userId: req.usuario.id
                 }
             };
         }
