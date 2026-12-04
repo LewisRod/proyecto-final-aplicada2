@@ -5,18 +5,22 @@ import { View, Image, Text, StyleSheet } from "react-native";
 import useAuth from "../../../context/AuthContext";
 
 const activeColor = theme.colors.sidebarPrimary;
-const inactiveColor = theme.colors.mutedForeground; 
+const inactiveColor = theme.colors.mutedForeground;
+
+const getUserInitials = (user) => {
+  const name = user?.nombre || user?.name || user?.email || "";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase() || "U";
+};
 
 export default function TabsScreen() {
   const { user } = useAuth();
   const initials = getUserInitials(user);
 
   return (
-
     <Tabs
-
       backBehavior="history"
-
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: activeColor,
@@ -31,10 +35,9 @@ export default function TabsScreen() {
           fontSize: theme.fontSize.xs,
           fontWeight: theme.fontWeight.medium,
         },
-        animation:"fade"
+        animation: "fade",
       }}
     >
-      
       <Tabs.Screen
         name="home"
         options={{
@@ -62,6 +65,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="booking"
         options={{
@@ -75,6 +79,7 @@ export default function TabsScreen() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="profile"
         options={{
@@ -124,6 +129,7 @@ export default function TabsScreen() {
           },
         }}
       />
+
       <Tabs.Screen
         name="reserve"
         options={{

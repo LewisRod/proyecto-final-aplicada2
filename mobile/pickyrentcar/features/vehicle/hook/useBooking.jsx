@@ -23,14 +23,16 @@ export function useVehicleBookedDates(vehicleId) {
 }
 
 export function useCreateBooking() {
-  
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: createBooking,
-    onSuccess: (_, { vehicleId }) => {
-      ["vehicles", "bookings", ["vehicle-reservations", vehicleId]].forEach((queryKey) => {
-        queryClient.invalidateQueries({ queryKey: Array.isArray(queryKey) ? queryKey : [queryKey] });
+    onSuccess: (_, variables) => {
+      const id = variables?.vehiculoId || variables?.vehicleId;
+      ["vehicles", "bookings", ["vehicle-reservations", id]].forEach((queryKey) => {
+        queryClient.invalidateQueries({
+          queryKey: Array.isArray(queryKey) ? queryKey : [queryKey],
+        });
       });
     },
   });

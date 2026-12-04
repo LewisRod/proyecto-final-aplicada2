@@ -22,7 +22,16 @@ import {
   useVehicleDetail,
 } from "../../../features/vehicle/hook/useBooking";
 
-const { colors, status, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
+const {
+  colors,
+  status,
+  spacing,
+  fontSize,
+  fontWeight,
+  letterSpacing,
+  radius,
+  shadows,
+} = theme;
 
 const addDays = (fecha, cantidad) => {
   const d = new Date(fecha);
@@ -55,14 +64,22 @@ const formatMoney = (valor) =>
 
 export default function Reserve() {
   const parametros = useLocalSearchParams();
+  const paramId = Array.isArray(parametros.id)
+    ? parametros.id[0]
+    : parametros.id;
+
   const { user: usuario } = useAuth();
-  const { data: vehiculoApi } = useVehicleDetail(parametros.id);
+  const { data: vehiculoApi } = useVehicleDetail(paramId);
   const { mutate: crearReserva, isPending: cargando } = useCreateBooking();
 
-  const data = vehiculoApi?.vehiculo || vehiculoApi || parametros;
+  const data =
+    vehiculoApi?.vehiculo || vehiculoApi?.data || vehiculoApi || parametros;
   const vehiculo = {
-    id: data.id || "",
-    nombre: data.nombre || `${data.brand || ""} ${data.model || ""}`.trim() || "Vehículo",
+    id: data.id || paramId || "",
+    nombre:
+      data.nombre ||
+      `${data.brand || ""} ${data.model || ""}`.trim() ||
+      "Vehículo",
     categoria: data.category || "Sedán",
     anio: data.year || "",
     placa: data.plate || "",
@@ -76,7 +93,9 @@ export default function Reserve() {
   const [selectorActivo, setSelectorActivo] = useState(null);
 
   const [nombreCliente, setNombreCliente] = useState(usuario?.nombre || "");
-  const [telefonoCliente, setTelefonoCliente] = useState(usuario?.telefono || "");
+  const [telefonoCliente, setTelefonoCliente] = useState(
+    usuario?.telefono || "",
+  );
   const [notas, setNotas] = useState("");
   const [error, setError] = useState("");
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
@@ -85,9 +104,13 @@ export default function Reserve() {
   const dias = calculateDays(fechaInicio, fechaFin);
   const precioTotal = dias * vehiculo.precioDia;
   const textoDias = `${dias} ${dias === 1 ? "día" : "días"}`;
-  const textoVehiculo = vehiculo.placa ? `${vehiculo.nombre} (${vehiculo.placa})` : vehiculo.nombre;
+  const textoVehiculo = vehiculo.placa
+    ? `${vehiculo.nombre} (${vehiculo.placa})`
+    : vehiculo.nombre;
   const textoFechas = `${formatDate(fechaInicio)} – ${formatDate(fechaFin)} (${textoDias})`;
-  const estadoColor = vehiculo.disponible ? status.disponible : status.cancelada;
+  const estadoColor = vehiculo.disponible
+    ? status.disponible
+    : status.cancelada;
 
   const alternarSelector = (tipo) => {
     setSelectorActivo((actual) => (actual === tipo ? null : tipo));
@@ -117,20 +140,18 @@ export default function Reserve() {
   };
 
   const manejarConfirmar = () => {
+    if (!vehiculo.id) {
+      setMostrarConfirmacion(false);
+      setError("No se encontró el ID del vehículo.");
+      return;
+    }
+
     crearReserva(
       {
-        vehicleId: vehiculo.id,
-        userId: usuario?.id,
-        clientName: nombreCliente.trim(),
-        clientEmail: usuario?.email || null,
-        clientPhone: telefonoCliente.trim(),
-        startDate: formatApiDate(fechaInicio),
-        endDate: formatApiDate(fechaFin),
-        days: dias,
-        dailyPrice: vehiculo.precioDia,
-        totalPrice: precioTotal,
-        notes: notas.trim() || null,
-        estado: "pendiente",
+        vehiculoId: vehiculo.id,
+        fechaInicio: formatApiDate(fechaInicio),
+        fechaFin: formatApiDate(fechaFin),
+        notas: notas.trim() || null,
       },
       {
         onSuccess: (respuesta) => {
@@ -139,7 +160,7 @@ export default function Reserve() {
           setTimeout(() => {
             setReservaConfirmada({
               numero: reserva?.numero || "PKR-0001",
-              estado: reserva?.estado || "pendiente",
+              estado: reserva?.status || "pendiente",
             });
           }, 300);
         },
@@ -147,7 +168,7 @@ export default function Reserve() {
           setMostrarConfirmacion(false);
           setError(err?.message || "No se pudo registrar la reserva.");
         },
-      }
+      },
     );
   };
 
@@ -193,10 +214,15 @@ export default function Reserve() {
             <View
               style={[
                 s.etiquetaEstado,
-                { backgroundColor: estadoColor.bg, borderColor: estadoColor.border },
+                {
+                  backgroundColor: estadoColor.bg,
+                  borderColor: estadoColor.border,
+                },
               ]}
             >
-              <View style={[s.puntoEstado, { backgroundColor: estadoColor.dot }]} />
+              <View
+                style={[s.puntoEstado, { backgroundColor: estadoColor.dot }]}
+              />
               <Text style={[s.textoEstado, { color: estadoColor.text }]}>
                 {vehiculo.disponible ? "Disponible" : "No disponible"}
               </Text>
@@ -208,7 +234,9 @@ export default function Reserve() {
               {vehiculo.nombre}
             </Text>
             <View style={s.bloquePrecio}>
-              <Text style={s.valorPrecio}>{formatMoney(vehiculo.precioDia)}</Text>
+              <Text style={s.valorPrecio}>
+                {formatMoney(vehiculo.precioDia)}
+              </Text>
               <Text style={s.unidadPrecio}>/ día</Text>
             </View>
           </View>
@@ -224,14 +252,19 @@ export default function Reserve() {
             <View style={s.bookingField}>
               <Text style={s.bookingLabel}>RECOGIDA</Text>
               <TouchableOpacity
-                style={[s.bookingInput, selectorActivo === "inicio" && s.bookingInputActive]}
+                style={[
+                  s.bookingInput,
+                  selectorActivo === "inicio" && s.bookingInputActive,
+                ]}
                 onPress={() => alternarSelector("inicio")}
               >
                 <Text style={s.bookingValue} numberOfLines={1}>
                   {formatDate(fechaInicio)}
                 </Text>
                 <MaterialIcons
-                  name={selectorActivo === "inicio" ? "expand-less" : "expand-more"}
+                  name={
+                    selectorActivo === "inicio" ? "expand-less" : "expand-more"
+                  }
                   size={16}
                   color={colors.mutedForeground}
                 />
@@ -241,14 +274,19 @@ export default function Reserve() {
             <View style={s.bookingField}>
               <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
               <TouchableOpacity
-                style={[s.bookingInput, selectorActivo === "fin" && s.bookingInputActive]}
+                style={[
+                  s.bookingInput,
+                  selectorActivo === "fin" && s.bookingInputActive,
+                ]}
                 onPress={() => alternarSelector("fin")}
               >
                 <Text style={s.bookingValue} numberOfLines={1}>
                   {formatDate(fechaFin)}
                 </Text>
                 <MaterialIcons
-                  name={selectorActivo === "fin" ? "expand-less" : "expand-more"}
+                  name={
+                    selectorActivo === "fin" ? "expand-less" : "expand-more"
+                  }
                   size={16}
                   color={colors.mutedForeground}
                 />
@@ -265,11 +303,16 @@ export default function Reserve() {
                 themeVariant="light"
                 accentColor={colors.slate900}
                 locale="es-DO"
-                minimumDate={selectorActivo === "inicio" ? hoy : addDays(fechaInicio, 1)}
+                minimumDate={
+                  selectorActivo === "inicio" ? hoy : addDays(fechaInicio, 1)
+                }
                 onChange={manejarCambioFecha}
               />
               {Platform.OS === "ios" && (
-                <TouchableOpacity style={s.botonListo} onPress={() => setSelectorActivo(null)}>
+                <TouchableOpacity
+                  style={s.botonListo}
+                  onPress={() => setSelectorActivo(null)}
+                >
                   <Text style={s.textoBotonListo}>Listo</Text>
                 </TouchableOpacity>
               )}
@@ -278,7 +321,11 @@ export default function Reserve() {
 
           <View style={s.filaResumen}>
             <View style={s.resumenIzquierda}>
-              <MaterialIcons name="check-circle" size={18} color={status.disponible.text} />
+              <MaterialIcons
+                name="check-circle"
+                size={18}
+                color={status.disponible.text}
+              />
               <Text style={s.resumenDias}>{textoDias}</Text>
             </View>
             <Text style={s.resumenTotal}>{formatMoney(precioTotal)}</Text>
@@ -288,7 +335,9 @@ export default function Reserve() {
         <View style={s.tarjeta}>
           <View style={s.encabezadoTarjeta}>
             <Text style={s.tituloTarjeta}>Tus datos</Text>
-            <Text style={s.subtituloTarjeta}>Información de contacto para la entrega</Text>
+            <Text style={s.subtituloTarjeta}>
+              Información de contacto para la entrega
+            </Text>
           </View>
 
           <AppTextInput
@@ -396,7 +445,11 @@ const s = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     color: colors.mutedForeground,
   },
-  contenido: { padding: spacing[4], gap: spacing[4], paddingBottom: spacing[8] },
+  contenido: {
+    padding: spacing[4],
+    gap: spacing[4],
+    paddingBottom: spacing[8],
+  },
   tarjeta: {
     backgroundColor: colors.card,
     borderRadius: radius.xl,
@@ -529,7 +582,11 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing[4],
     paddingVertical: spacing[3],
   },
-  resumenIzquierda: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
+  resumenIzquierda: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[2],
+  },
   resumenDias: {
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,

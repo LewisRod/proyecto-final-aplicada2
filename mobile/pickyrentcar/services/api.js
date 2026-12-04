@@ -106,16 +106,11 @@ export const createBooking = (form) => {
     method: "POST",
     isAuth: true,
     body: {
-      vehicleId: form.vehicleId,
-      clientName: form.clientName,
-      clientEmail: form.clientEmail,
-      clientPhone: form.clientPhone,
-      startDate: form.startDate,
-      endDate: form.endDate,
-      days: form.days,
-      dailyPrice: form.dailyPrice,
-      totalPrice: form.totalPrice,
-      notes: form.notes || null,
+      vehiculoId: form.vehiculoId || form.vehicleId,
+      fechaInicio: form.fechaInicio || form.startDate,
+      fechaFin: form.fechaFin || form.endDate,
+      notas: form.notas ?? form.notes ?? null,
+      ubicacion: form.ubicacion ?? null,
     },
   });
 };
