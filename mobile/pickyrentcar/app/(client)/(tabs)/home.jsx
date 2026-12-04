@@ -8,6 +8,7 @@ import {
     View,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useRouter } from "expo-router";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar.jsx";
 import { theme } from "../../../constants/Theme";
@@ -32,6 +33,9 @@ const PASOS = [
 
 export default function Home() {
     const { vehicles } = useVehicle();
+    const router = useRouter();
+
+    const goToCatalog = () => router.push("/(client)/(tabs)/vehicle");
 
     return (
         <SafeAreaView style={s.container} edges={["top", "left", "right"]}>
@@ -75,7 +79,7 @@ export default function Home() {
                                     </View>
                                 </View>
                             </View>
-                            <TouchableOpacity style={s.bookingBtn} activeOpacity={0.85}>
+                            <TouchableOpacity style={s.bookingBtn} activeOpacity={0.85} onPress={goToCatalog}>
                                 <Text style={s.bookingBtnText}>Ver disponibilidad</Text>
                                 <MaterialIcons name="arrow-forward" size={18} color={colors.sky400} />
                             </TouchableOpacity>
@@ -124,7 +128,7 @@ export default function Home() {
                             <AppCardCar
                                 key={v.id}
                                 vehicle={v}
-                                onView={(veh) => {}}
+                                onView={(veh) => router.push(`/(client)/vehicle/${veh.id}`)}
                                 onFavorite={(veh, fav) => {}}
                             />
                         ))}
@@ -134,6 +138,7 @@ export default function Home() {
                         title="Ver más"
                         isDark={false}
                         icon={"angle-double-right"}
+                        onAction={goToCatalog}
                     />
                     
                 </View>
@@ -415,8 +420,6 @@ const s = StyleSheet.create({
         paddingTop: spacing[10],
         paddingBottom: spacing[4],
         gap: spacing[6],
-        borderTopWidth: 1,
-        borderTopColor: colors.white10,
     },
     eyebrowLight: {
         fontSize: fontSize.xs,
