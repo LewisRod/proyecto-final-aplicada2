@@ -90,8 +90,9 @@ export const getVehiclesId = (id) => {
 //Profile
 
 //Bookings
+
 export const getBookings = () => {
-  return request("/reservas", { method: "GET", isAuth: true });
+  return request("/reservas/mis-reservas", { method: "GET", isAuth: true });
 };
 
 export const getVehicleReservations = (vehicleId) => {
