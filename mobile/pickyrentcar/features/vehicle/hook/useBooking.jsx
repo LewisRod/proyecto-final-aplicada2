@@ -4,6 +4,7 @@ import {
   getVehicleReservations,
   getVehiclesId,
   getBookingById,
+  getBookings,
 } from "../../../services/api";
 
 export function useVehicleDetail(vehicleId) {
@@ -20,6 +21,17 @@ export function useVehicleBookedDates(vehicleId) {
     queryFn: () => getVehicleReservations(vehicleId),
     enabled: !!vehicleId,
     retry: 0,
+  });
+}
+export function useMyBookings() {
+  return useQuery({
+    queryKey: ["bookings"],
+    queryFn: async () => {
+      const data = await getBookings();
+      return Array.isArray(data) ? data : (data?.reservas ?? []);
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
