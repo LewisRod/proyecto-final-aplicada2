@@ -114,3 +114,10 @@ export const createBooking = (form) => {
     },
   });
 };
+
+export const getBookingById = async (id) => {
+  return request(`/reservas/mis-reservas/${id}`, {
+    method: "GET",
+    isAuth: true,
+  });
+};
