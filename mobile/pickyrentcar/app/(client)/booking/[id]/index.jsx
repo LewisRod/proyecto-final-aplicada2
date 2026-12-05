@@ -10,7 +10,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { router, useLocalSearchParams } from "expo-router";
-// Esta pantalla vive en booking/[id]/index.jsx, un nivel más profundo que Reserve
 import { theme } from "../../../../constants/Theme";
 import { useBookingDetail } from "../../../../features/vehicle/hook/useBooking";
 
@@ -25,7 +24,7 @@ const {
   shadows,
 } = theme;
 
-// Estados de la reserva -> colores del theme + mensaje de la alerta
+// Estados de la reserva 
 const ESTADOS = {
   pendiente: {
     etiqueta: "Pendiente",
@@ -67,7 +66,7 @@ const ESTADOS = {
   },
 };
 
-// Valores del backend -> claves de ESTADOS
+// Valores del backend 
 const ALIAS_ESTADO = {
   pending: "pendiente",
   pendiente: "pendiente",
@@ -84,7 +83,6 @@ const ALIAS_ESTADO = {
 
 const parseDate = (valor) => {
   if (!valor) return null;
-  // "2026-11-30" se interpreta en hora local para no correr un día
   const fecha = new Date(
     typeof valor === "string" && valor.length === 10
       ? `${valor}T00:00:00`
@@ -157,7 +155,6 @@ export default function ReservationDetail() {
         .trim()
         .toLowerCase();
 
-    // El API puede devolver un objeto o una lista de reservas
     const reservaData = Array.isArray(reservaApi)
         ? reservaApi.find(
             (r) =>
