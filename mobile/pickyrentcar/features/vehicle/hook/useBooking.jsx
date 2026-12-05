@@ -3,6 +3,7 @@ import {
   createBooking,
   getVehicleReservations,
   getVehiclesId,
+  getBookingById,
 } from "../../../services/api";
 
 export function useVehicleDetail(vehicleId) {
@@ -19,6 +20,14 @@ export function useVehicleBookedDates(vehicleId) {
     queryFn: () => getVehicleReservations(vehicleId),
     enabled: !!vehicleId,
     retry: 0,
+  });
+}
+
+export function useBookingDetail(bookingId) {
+  return useQuery({
+    queryKey: ["booking", bookingId],
+    queryFn: () => getBookingById(bookingId),
+    enabled: !!bookingId,
   });
 }
 
