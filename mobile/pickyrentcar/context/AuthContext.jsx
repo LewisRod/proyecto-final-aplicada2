@@ -6,6 +6,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { login, signup, getSession, googleLoginUrl, canjearVerificadorGoogle, setUnauthorizedHandler } from "../services/api.js"
 import { router } from "expo-router";
+import { rutaInicio } from "../utils/roles.js";
 import { queryClient } from "./QueryContext";
 
 const MENSAJE_SESION_VENCIDA = "Tu sesión venció. Inicia sesión de nuevo.";
@@ -115,7 +116,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.replace("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
             handleAuthError(error);
         } finally {
@@ -133,7 +134,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.replace("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
             handleAuthError(error);
         } finally {
@@ -171,7 +172,7 @@ export function AuthProvider({ children }){
                 const { status, data } = await canjearVerificadorGoogle(verificador);
                 if (status === 200 && data.token && data.usuario) {
                     await saveToken(data.token, data.usuario);
-                    router.replace("/(client)/(tabs)/home");
+                    router.replace(rutaInicio(data.usuario));
                     return;
                 }
                 if (status !== 404) {

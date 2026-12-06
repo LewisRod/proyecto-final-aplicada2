@@ -166,7 +166,7 @@ export const getBookings = () => {
 };
 
 export const getVehicleReservations = (vehicleId) => {
-  return request(`/vehiculos/${vehicleId}/reservas`, {
+  return request(`/catalogo/vehiculos/${vehicleId}/reservas`, {
     method: "GET",
     isAuth: true,
   });
@@ -192,3 +192,61 @@ export const getBookingById = async (id) => {
     isAuth: true,
   });
 };
+// ---------------------------------------------------------------------------
+// Administrador (rol admin o superadmin)
+// ---------------------------------------------------------------------------
+const put = (path, body) => request(path, { method: "PUT", isAuth: true, body });
+
+export const getAdminReservations = () => request("/reservas", { method: "GET", isAuth: true });
+export const acceptReservation = (id) => put(`/reservas/${id}/aceptar`);
+export const cancelReservationAdmin = (id) => put(`/reservas/${id}/cancelar`);
+export const deliverReservation = (id) => put(`/reservas/${id}/entregar`);
+export const finishReservation = (id) => put(`/reservas/${id}/finalizar`);
+
+export const getAdminPayments = () => request("/pagos", { method: "GET", isAuth: true });
+export const confirmPayment = (id) => put(`/pagos/${id}/confirmar`);
+export const rejectPayment = (id, motivoRechazo) => put(`/pagos/${id}/rechazar`, { motivoRechazo });
+// URL firmada (10 min) para ver el comprobante privado.
+export const getReceiptUrl = (path) =>
+  request(`/archivos/comprobantes/url?path=${encodeURIComponent(path)}`, { method: "GET", isAuth: true });
+
+export const getAdminVehicles = () => request("/vehiculos", { method: "GET", isAuth: true });
+export const updateVehicleStatus = (id, status) => put(`/vehiculos/${id}`, { status });
+
+// Superadmin: solicitudes para ser administrador.
+export const getAdminRequests = (estado = "pendiente") =>
+  request(`/superadmin/solicitudes?estado=${estado}`, { method: "GET", isAuth: true });
+export const approveAdminRequest = (id) => put(`/superadmin/solicitudes/${id}/aprobar`);
+export const rejectAdminRequest = (id, motivo) => put(`/superadmin/solicitudes/${id}/rechazar`, { motivo });
+
+// Datos actuales de la cuenta (cualquier rol): nombre, foto, etc.
+export const getCurrentAccount = () => request("/auth/session", { method: "GET", isAuth: true });
+
+// Edita la cuenta propia (cualquier rol): { nombre, telefono, avatarUrl }.
+export const updateAccount = (data) => request("/cuenta", { method: "PUT", isAuth: true, body: data });
+
+// Sube una foto de perfil (multipart, campo "archivo") → { url }.
+export const uploadAvatar = async ({ uri, mimeType, fileName }) => {
+  const token = await AsyncStorage.getItem("token");
+  const tipo = mimeType || "image/jpeg";
+  const form = new FormData();
+  form.append("archivo", { uri, type: tipo, name: fileName || `avatar.${tipo.split("/")[1] || "jpg"}` });
+  let res;
+  try {
+    // Sin Content-Type: fetch pone el boundary del multipart.
+    res = await fetch(`${API_URL}/archivos/avatar`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Error del servidor (${res.status})`);
+  return data;
+};
+
+// Borra del almacenamiento una foto de perfil anterior (solo propias).
+export const deleteAvatar = (url) =>
+  request("/archivos/avatar", { method: "DELETE", isAuth: true, body: { url } });

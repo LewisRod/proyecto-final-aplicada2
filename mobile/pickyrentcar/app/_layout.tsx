@@ -54,6 +54,7 @@ function RootLayoutNav() {
           <Stack.Screen name="index" options={{ headerShown: false, animation:"fade" }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false, animation:"fade" }} />
           <Stack.Screen name="(client)" options={{ headerShown: false, animation:"fade" }} />
+          <Stack.Screen name="(admin)" options={{ headerShown: false, animation:"fade" }} />
           <Stack.Screen name="auth/google" options={{ headerShown: false, animation:"none" }} />
           <Stack.Screen name="modal" options={{ presentation: "modal" }} />
         </Stack>

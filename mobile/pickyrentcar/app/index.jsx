@@ -3,9 +3,10 @@ import useAuth from "../context/AuthContext";
 import { ActivityIndicator, Image, View, StyleSheet } from "react-native";
 import { useEffect, useState } from "react";
 import { theme } from "../constants/Theme.js";
+import { rutaInicio } from "../utils/roles.js";
 
 export default function DefaultScreen() {
-  const { isCheckingSession, token } = useAuth();
+  const { isCheckingSession, token, user } = useAuth();
   const [minSplashDone, setMinSplashDone] = useState(false);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function DefaultScreen() {
   }
 
   if (token) {
-    return <Redirect href="/(client)/(tabs)/home" />;
+    return <Redirect href={rutaInicio(user)} />;
   }
 
   return <Redirect href="/(auth)/login" />;

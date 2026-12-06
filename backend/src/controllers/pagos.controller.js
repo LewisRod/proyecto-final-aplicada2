@@ -1,5 +1,15 @@
 import prisma from "../db.js";
 import { ejecutarTransaccion, errorPeticion } from "../utils/transacciones.js";
+import { nuevoPlazoPago, vencerReservasPorPagar } from "../utils/reservas.js";
+
+// Texto opcional: null si falta o queda vacío; 400 si no es texto o es muy largo.
+const textoOpcional = (valor, campo, maximo) => {
+  if (valor === undefined || valor === null) return null;
+  if (typeof valor !== "string" || valor.trim().length > maximo) {
+    throw errorPeticion(400, `${campo} debe ser un texto de hasta ${maximo} caracteres`);
+  }
+  return valor.trim() || null;
+};
 
 const validarId = (id) => {
   if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -8,6 +18,7 @@ const validarId = (id) => {
 };
 
 export const listarPagos = async (req, res) => {
+  await vencerReservasPorPagar(prisma);
   const pagos = await prisma.pago.findMany({
     where: { reserva: { vehiculo: { createdById: req.usuario.id } } },
     include: {
@@ -27,13 +38,24 @@ export const listarPagos = async (req, res) => {
 
 
 export const registrarPago = async (req, res) => {
-  const { reservationId, metodoPago, referencia, comprobantePath, notas } = req.body ?? {};
+  const { reservationId, metodoPago } = req.body ?? {};
   if (!reservationId || !metodoPago) {
     throw errorPeticion(400, "Reserva y metodo de pago requeridos");
   }
   validarId(reservationId);
   if (!["Transferencia", "Efectivo"].includes(metodoPago)) {
     throw errorPeticion(400, "Método de pago inválido");
+  }
+  const referencia = textoOpcional(req.body.referencia, "referencia", 100);
+  const notas = textoOpcional(req.body.notas, "notas", 1000);
+  const comprobantePath = textoOpcional(req.body.comprobantePath, "comprobantePath", 300);
+  // Solo un comprobante subido por este cliente para esta reserva
+  // (POST /archivos/comprobantes guarda en {cliente}/{reserva}/...).
+  if (
+    comprobantePath &&
+    (!comprobantePath.startsWith(`${req.usuario.id}/${reservationId}/`) || comprobantePath.includes(".."))
+  ) {
+    throw errorPeticion(400, "El comprobante no pertenece a esta reserva");
   }
 
   const pago = await ejecutarTransaccion(async (tx) => {
@@ -44,6 +66,9 @@ export const registrarPago = async (req, res) => {
     }
     if (reserva.status !== "pendiente_pago") {
       throw errorPeticion(400, "La reserva no esta pendiente de pago");
+    }
+    if (reserva.paymentDueAt && reserva.paymentDueAt < new Date()) {
+      throw errorPeticion(409, "El plazo de 48 horas para pagar esta reserva venció");
     }
 
     const pagoPendiente = await tx.pago.findFirst({
@@ -123,9 +148,16 @@ export const rechazarPago = async (req, res) => {
       throw errorPeticion(400, "El pago no está pendiente");
     }
     // Rechazar el comprobante permite reportar otro; no confirma la reserva.
+    // Como en Supabase, el cliente recibe 48 h nuevas para volver a pagar.
+    if (actual.reserva.status === "pendiente_pago") {
+      await tx.reserva.update({
+        where: { id: actual.reservationId },
+        data: { paymentDueAt: nuevoPlazoPago() },
+      });
+    }
     return tx.pago.update({
       where: { id },
-      data: { estado: "fallido", motivoRechazo: motivoRechazo.trim() },
+      data: { estado: "fallido", motivoRechazo: motivoRechazo.trim().slice(0, 500) },
     });
   });
   res.json(pago);
