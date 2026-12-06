@@ -22,6 +22,10 @@ export const listarPagos = async (req, res) => {
   res.json(pagos);
 };
 
+
+
+
+
 export const registrarPago = async (req, res) => {
   const { reservationId, metodoPago, referencia, comprobantePath, notas } = req.body ?? {};
   if (!reservationId || !metodoPago) {
@@ -64,6 +68,10 @@ export const registrarPago = async (req, res) => {
   res.status(201).json(pago);
 };
 
+
+
+
+
 export const confirmarPago = async (req, res) => {
   const { id } = req.params;
   validarId(id);
@@ -92,6 +100,8 @@ export const confirmarPago = async (req, res) => {
   res.json({ mensaje: "Pago confirmado correctamente" });
 };
 
+
+
 export const rechazarPago = async (req, res) => {
   const { id } = req.params;
   validarId(id);
@@ -119,4 +129,4 @@ export const rechazarPago = async (req, res) => {
     });
   });
   res.json(pago);
-};
+}
