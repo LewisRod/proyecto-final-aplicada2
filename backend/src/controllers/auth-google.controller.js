@@ -136,7 +136,7 @@ export const guardarPassword = async (req, res) => {
 
   const usuario = await prisma.usuario.findUnique({
     where: { id: req.usuario.id },
-    select: { id: true, password: true },
+    select: { id: true, email: true, rol: true, password: true },
   });
   if (!usuario) throw errorPeticion(401, "El usuario ya no existe");
 
@@ -148,7 +148,11 @@ export const guardarPassword = async (req, res) => {
 
   await prisma.usuario.update({
     where: { id: usuario.id },
-    data: { password: await bcrypt.hash(nueva, 10) },
+    data: { password: await bcrypt.hash(nueva, 10), passwordChangedAt: new Date() },
   });
-  res.json({ mensaje: usuario.password ? "Contraseña actualizada" : "Contraseña creada" });
+  // Los tokens anteriores dejan de valer: se devuelve uno nuevo para esta sesión.
+  res.json({
+    mensaje: usuario.password ? "Contraseña actualizada" : "Contraseña creada",
+    token: generarToken(usuario),
+  });
 };

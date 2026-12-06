@@ -128,8 +128,9 @@ test("restablecer con código válido guarda la nueva contraseña", async () => 
   const where = prisma.tokenRecuperacion.updateMany.mock.calls[0].arguments[0].where;
   assert.equal(where.tokenHash, sha("t".repeat(43)));
   assert.equal(where.usadoAt, null);
-  const hash = prisma.usuario.update.mock.calls[0].arguments[0].data.password;
-  assert.ok(await bcrypt.compare("NuevaClave1", hash));
+  const datos = prisma.usuario.update.mock.calls[0].arguments[0].data;
+  assert.ok(await bcrypt.compare("NuevaClave1", datos.password));
+  assert.ok(datos.passwordChangedAt instanceof Date); // invalida los tokens anteriores
 });
 
 test("código usado, vencido o inventado: 400 y no cambia nada", async () => {
