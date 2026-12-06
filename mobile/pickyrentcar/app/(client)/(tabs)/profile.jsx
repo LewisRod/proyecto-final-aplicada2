@@ -182,6 +182,13 @@ export default function Profile() {
             label={`Mis reservas (${bookingsCount})`}
             onPress={() => router.push("/(client)/(tabs)/booking")}
           />
+
+         <MenuRow
+            icon="card-outline"
+            label="Mis pagos"
+            onPress={() => router.push("/(client)/payment")}
+          />
+
           <InfoRow
             icon="time-outline"
             label="Miembro desde"
