@@ -12,6 +12,10 @@ let respuestaGoogle;
 mock.module(new URL("../src/lib/google.js", import.meta.url).href, {
   exports: {
     clientIdsGoogle: () => (process.env.GOOGLE_CLIENT_IDS ? ["web-id"] : []),
+    // Flujo por navegador (app móvil): se prueba en google-movil.test.js.
+    flujoNavegadorConfigurado: () => false,
+    urlAutorizacionGoogle: () => "",
+    idTokenDesdeCodigo: async () => "",
     verificarCredencialGoogle: async () => {
       if (respuestaGoogle instanceof Error) throw respuestaGoogle;
       return respuestaGoogle;

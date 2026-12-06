@@ -54,7 +54,15 @@ async function credencialGoogle(req) {
  */
 export const loginGoogle = async (req, res) => {
   const google = await credencialGoogle(req);
+  res.json(await entrarConGoogle(google));
+};
 
+/**
+ * Busca, vincula o crea el usuario de una cuenta de Google ya verificada y
+ * devuelve { token, usuario }. Lo usan /auth/google y el flujo por navegador
+ * de la app móvil. Lanza 409 si el correo ya tiene una cuenta con contraseña.
+ */
+export async function entrarConGoogle(google) {
   let usuario = await prisma.usuario.findUnique({
     where: { googleId: google.googleId },
     select: datosUsuario,
@@ -90,8 +98,8 @@ export const loginGoogle = async (req, res) => {
         });
   }
 
-  res.json({ token: generarToken(usuario), usuario });
-};
+  return { token: generarToken(usuario), usuario };
+}
 
 /**
  * POST /auth/google/vincular   (token)   body: { credential }
