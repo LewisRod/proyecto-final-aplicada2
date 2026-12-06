@@ -54,8 +54,21 @@ export const signup = (form) => {
 
 // Google por navegador: la app abre esta URL; el API la lleva a Google y al
 // terminar vuelve a `redirect` con ?codigo=... (o ?error=...).
-export const googleLoginUrl = (redirect) =>
-  `${API_URL}/auth/google/movil?redirect=${encodeURIComponent(redirect)}`;
+export const googleLoginUrl = (reto, redirect) =>
+  `${API_URL}/auth/google/movil?reto=${encodeURIComponent(reto)}&redirect=${encodeURIComponent(redirect)}`;
+
+// Recoge la sesión de Google con el verificador secreto de la app.
+// Devuelve { status, data }: 200 = sesión, 404 = todavía no termina en Google,
+// otro = error (data.error trae el mensaje).
+export const canjearVerificadorGoogle = async (verificador) => {
+  const res = await fetch(`${API_URL}/auth/google/canjear`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verificador }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+};
 
 // Cambia el código de un solo uso por { token, usuario }.
 export const canjearCodigoGoogle = (codigo) => {
