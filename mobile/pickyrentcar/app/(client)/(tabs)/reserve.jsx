@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -90,8 +93,6 @@ export default function Reserve() {
   const hoy = new Date();
   const [fechaInicio, setFechaInicio] = useState(hoy);
   const [fechaFin, setFechaFin] = useState(addDays(hoy, 1));
-
-  const [nombreCliente, setNombreCliente] = useState(usuario?.nombre || "");
   const [telefonoCliente, setTelefonoCliente] = useState(
     usuario?.telefono || "",
   );
@@ -99,6 +100,27 @@ export default function Reserve() {
   const [error, setError] = useState("");
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
   const [reservaConfirmada, setReservaConfirmada] = useState(null);
+
+  const scrollRef = useRef(null);
+  const [tecladoAbierto, setTecladoAbierto] = useState(false);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => {
+        setTecladoAbierto(true);
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      },
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setTecladoAbierto(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const dias = calculateDays(fechaInicio, fechaFin);
   const precioTotal = dias * vehiculo.precioDia;
@@ -116,17 +138,11 @@ export default function Reserve() {
     : status.cancelada;
 
   const abrirConfirmacion = () => {
-    
     if (!vehiculo.id) return setError("Selecciona un vehículo primero.");
-
     if (!fechaInicio || !fechaFin) {
       return setError("Selecciona recogida y devolución.");
     }
-
-    if (!telefonoCliente.trim()) {
-      return setError("Completa tu teléfono.");
-    }
-
+    if (!telefonoCliente.trim()) return setError("Completa tu teléfono.");
     if (telefonoCliente.length < 10) {
       return setError("El teléfono debe tener 10 dígitos.");
     }
@@ -188,159 +204,184 @@ export default function Reserve() {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={s.contenido}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={s.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <View style={s.tarjeta}>
-          <View style={s.filaSeparada}>
-            <View style={s.filaMeta}>
-              <Text style={s.categoria}>
-                {vehiculo.categoria}
-                {vehiculo.anio ? ` · ${vehiculo.anio}` : ""}
-              </Text>
-              {!!vehiculo.placa && (
-                <View style={s.etiquetaPlaca}>
-                  <Text style={s.textoPlaca}>{vehiculo.placa}</Text>
-                </View>
-              )}
-            </View>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={s.contenido}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          <View style={s.tarjeta}>
+            <View style={s.filaSeparada}>
+              <View style={s.filaMeta}>
+                <Text style={s.categoria}>
+                  {vehiculo.categoria}
+                  {vehiculo.anio ? ` · ${vehiculo.anio}` : ""}
+                </Text>
+                {!!vehiculo.placa && (
+                  <View style={s.etiquetaPlaca}>
+                    <Text style={s.textoPlaca}>{vehiculo.placa}</Text>
+                  </View>
+                )}
+              </View>
 
-            <View
-              style={[
-                s.etiquetaEstado,
-                {
-                  backgroundColor: estadoColor.bg,
-                  borderColor: estadoColor.border,
-                },
-              ]}
-            >
               <View
-                style={[s.puntoEstado, { backgroundColor: estadoColor.dot }]}
-              />
-              <Text style={[s.textoEstado, { color: estadoColor.text }]}>
-                {vehiculo.disponible ? "Disponible" : "No disponible"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={s.filaSeparada}>
-            <Text style={s.nombreVehiculo} numberOfLines={1}>
-              {vehiculo.nombre}
-            </Text>
-            <View style={s.bloquePrecio}>
-              <Text style={s.valorPrecio}>
-                {formatMoney(vehiculo.precioDia)}
-              </Text>
-              <Text style={s.unidadPrecio}>/ día</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={s.tarjeta}>
-          <View style={s.encabezadoTarjeta}>
-            <Text style={s.tituloTarjeta}>Fechas</Text>
-            <Text style={s.subtituloTarjeta}>Elige recogida y devolución</Text>
-          </View>
-
-          <View style={s.bookingRow}>
-            <View style={s.bookingField}>
-              <Text style={s.bookingLabel}>RECOGIDA</Text>
-              <View style={s.bookingInput}>
-                <Text style={s.bookingValue} numberOfLines={1}>
-                  {fechaInicio ? formatDate(fechaInicio) : "Elige fecha"}
+                style={[
+                  s.etiquetaEstado,
+                  {
+                    backgroundColor: estadoColor.bg,
+                    borderColor: estadoColor.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[s.puntoEstado, { backgroundColor: estadoColor.dot }]}
+                />
+                <Text style={[s.textoEstado, { color: estadoColor.text }]}>
+                  {vehiculo.disponible ? "Disponible" : "No disponible"}
                 </Text>
               </View>
             </View>
 
-            <View style={s.bookingField}>
-              <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
-              <View style={s.bookingInput}>
-                <Text style={s.bookingValue} numberOfLines={1}>
-                  {fechaFin ? formatDate(fechaFin) : "Elige fecha"}
+            <View style={s.filaSeparada}>
+              <Text style={s.nombreVehiculo} numberOfLines={1}>
+                {vehiculo.nombre}
+              </Text>
+              <View style={s.bloquePrecio}>
+                <Text style={s.valorPrecio}>
+                  {formatMoney(vehiculo.precioDia)}
                 </Text>
+                <Text style={s.unidadPrecio}>/ día</Text>
               </View>
             </View>
           </View>
 
-          <RangeCalendar
-            startDate={fechaInicio}
-            endDate={fechaFin}
-            minDate={hoy}
-            onChangeRange={({ startDate, endDate }) => {
-              setFechaInicio(startDate);
-              setFechaFin(endDate);
-            }}
-          />
-
-          <View style={s.filaResumen}>
-            <View style={s.resumenIzquierda}>
-              <MaterialIcons
-                name="check-circle"
-                size={18}
-                color={status.disponible.text}
-              />
-              <Text style={s.resumenDias}>{textoDias}</Text>
+          <View style={s.tarjeta}>
+            <View style={s.encabezadoTarjeta}>
+              <Text style={s.tituloTarjeta}>Fechas</Text>
+              <Text style={s.subtituloTarjeta}>
+                Elige recogida y devolución
+              </Text>
             </View>
-            <Text style={s.resumenTotal}>{formatMoney(precioTotal)}</Text>
+
+            <View style={s.bookingRow}>
+              <View style={s.bookingField}>
+                <Text style={s.bookingLabel}>RECOGIDA</Text>
+                <View style={s.bookingInput}>
+                  <Text style={s.bookingValue} numberOfLines={1}>
+                    {fechaInicio ? formatDate(fechaInicio) : "Elige fecha"}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={s.bookingField}>
+                <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
+                <View style={s.bookingInput}>
+                  <Text style={s.bookingValue} numberOfLines={1}>
+                    {fechaFin ? formatDate(fechaFin) : "Elige fecha"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <RangeCalendar
+              startDate={fechaInicio}
+              endDate={fechaFin}
+              minDate={hoy}
+              onChangeRange={({ startDate, endDate }) => {
+                setFechaInicio(startDate);
+                setFechaFin(endDate);
+              }}
+            />
+
+            <View style={s.filaResumen}>
+              <View style={s.resumenIzquierda}>
+                <MaterialIcons
+                  name="check-circle"
+                  size={18}
+                  color={status.disponible.text}
+                />
+                <Text style={s.resumenDias}>{textoDias}</Text>
+              </View>
+              <Text style={s.resumenTotal}>{formatMoney(precioTotal)}</Text>
+            </View>
           </View>
-        </View>
 
-        <View style={s.tarjeta}>
-          <View style={s.encabezadoTarjeta}>
-            <Text style={s.tituloTarjeta}>Tus datos</Text>
-            <Text style={s.subtituloTarjeta}>
-              Información de contacto para la entrega
-            </Text>
+          <View style={s.tarjeta}>
+            <View style={s.encabezadoTarjeta}>
+              <Text style={s.tituloTarjeta}>Tus datos</Text>
+              <Text style={s.subtituloTarjeta}>
+                Información de contacto para la entrega
+              </Text>
+            </View>
+
+            <View style={s.bookingField}>
+              <Text style={s.bookingLabel}>NOMBRE DEL CLIENTE</Text>
+              <View style={s.bookingInput}>
+                <View style={s.resumenIzquierda}>
+                  <MaterialIcons
+                    name="person"
+                    size={16}
+                    color={colors.mutedForeground}
+                  />
+                  <Text style={s.bookingValue} numberOfLines={1}>
+                    {usuario?.nombre || "Usuario"}
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name="lock-outline"
+                  size={15}
+                  color={colors.mutedForeground}
+                />
+              </View>
+            </View>
+
+            <AppTextInput
+              label="Teléfono"
+              leftIcon="call"
+              value={telefonoCliente}
+              onChangeText={(t) => {
+                if (error) setError("");
+                setTelefonoCliente(t.replace(/\D/g, "").slice(0, 10));
+              }}
+              keyboardType="number-pad"
+              maxLength={10}
+              placeholder="809-000-0000"
+            />
+
+            <AppTextInput
+              label="Notas (opcional)"
+              leftIcon="description"
+              value={notas}
+              onChangeText={setNotas}
+              placeholder="Punto de entrega o algún detalle..."
+            />
+
+            {!!error && <Text style={s.textoError}>{error}</Text>}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {!tecladoAbierto && (
+        <SafeAreaView edges={["bottom"]} style={s.barraInferior}>
+          <View>
+            <Text style={s.etiquetaInferior}>Total ({textoDias})</Text>
+            <Text style={s.totalInferior}>{formatMoney(precioTotal)}</Text>
           </View>
 
-          <AppTextInput
-            label="Nombre completo *"
-            leftIcon="person"
-            value={nombreCliente}
-            onChangeText={setNombreCliente}
-            placeholder="Tu nombre"
+          <AppButton
+            title="Confirmar reserva"
+            onAction={abrirConfirmacion}
+            isLoading={cargando}
+            disabled={!vehiculo.disponible || !fechaFin}
+            style={s.botonConfirmar}
           />
-
-          <AppTextInput
-            label="Teléfono *"
-            leftIcon="call"
-            value={telefonoCliente}
-            onChangeText={(t) =>
-              setTelefonoCliente(t.replace(/\D/g, "").slice(0, 10))
-            }
-            keyboardType="number-pad"
-            maxLength={10}
-            placeholder="8090000000"
-          />
-
-          <AppTextInput
-            label="Notas (opcional)"
-            leftIcon="description"
-            value={notas}
-            onChangeText={setNotas}
-            placeholder="Punto de entrega o algún detalle..."
-          />
-
-          {!!error && <Text style={s.textoError}>{error}</Text>}
-        </View>
-      </ScrollView>
-
-      <SafeAreaView edges={["bottom"]} style={s.barraInferior}>
-        <View>
-          <Text style={s.etiquetaInferior}>Total ({textoDias})</Text>
-          <Text style={s.totalInferior}>{formatMoney(precioTotal)}</Text>
-        </View>
-
-        <AppButton
-          title="Confirmar reserva"
-          onAction={abrirConfirmacion}
-          isLoading={cargando}
-          disabled={!vehiculo.disponible || !fechaFin}
-          style={s.botonConfirmar}
-        />
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
 
       <ModalConfirmBooking
         visible={mostrarConfirmacion}
@@ -374,6 +415,7 @@ export default function Reserve() {
 
 const s = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: colors.sidebar },
+  flex: { flex: 1 },
   cabecera: {
     flexDirection: "row",
     alignItems: "center",
