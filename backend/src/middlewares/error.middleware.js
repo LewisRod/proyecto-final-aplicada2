@@ -15,6 +15,14 @@ export const errorMiddleware = (error, req, res, next) => {
     return res.status(error.status).json({ error: error.message });
   }
 
+  // Multer (subida de archivos): archivo muy grande o campo inesperado.
+  if (error?.name === "MulterError") {
+    if (error.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "El archivo es demasiado grande" });
+    }
+    return res.status(400).json({ error: 'Envía un solo archivo en el campo "archivo"' });
+  }
+
   // Prisma: valor duplicado en un campo @unique (email, placa, número…).
   if (error?.code === "P2002") {
     return res.status(409).json({ error: "Ya existe un registro con ese valor" });
