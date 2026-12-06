@@ -183,4 +183,105 @@ test.describe.serial("QA Backend - Modulo Usuarios y Perfil (PickyRentCar)", () 
     });
     expect(resNoAsociado.status()).toBe(404);
   });
+
+  test("10. PUT /perfil trata el telefono vacio como borrar y valida el formato", async ({ request }) => {
+    const headers = { Authorization: `Bearer ${tokenCliente}` };
+
+    const conTelefono = await request.put(`${urlBase}/perfil`, {
+      headers,
+      data: { telefono: "+1 (809) 555-0192" },
+    });
+    expect(conTelefono.status()).toBe(200);
+    expect((await conTelefono.json()).usuario.telefono).toBe("+1 (809) 555-0192");
+
+    for (const vacio of ["", "   "]) {
+      const res = await request.put(`${urlBase}/perfil`, { headers, data: { telefono: vacio } });
+      expect(res.status()).toBe(200);
+      expect((await res.json()).usuario.telefono).toBeNull();
+    }
+
+    for (const invalido of ["((( 1234567", "-------1234567", "1".repeat(40), 8095551234]) {
+      const res = await request.put(`${urlBase}/perfil`, { headers, data: { telefono: invalido } });
+      expect(res.status()).toBe(400);
+    }
+  });
+
+  test("11. PUT /perfil rechaza avatarUrl externa o de otro usuario y permite quitarla con null", async ({ request }) => {
+    const headers = { Authorization: `Bearer ${tokenCliente}` };
+
+    for (const avatarUrl of ["https://example.com/foto.png", "no-es-una-url", 123]) {
+      const res = await request.put(`${urlBase}/perfil`, { headers, data: { avatarUrl } });
+      expect(res.status()).toBe(400);
+    }
+
+    const quitar = await request.put(`${urlBase}/perfil`, { headers, data: { avatarUrl: null } });
+    expect(quitar.status()).toBe(200);
+    expect((await quitar.json()).usuario.avatarUrl).toBeNull();
+  });
+
+  test("12. PUT /perfil guarda una foto subida con POST /archivos/avatar", async ({ request }) => {
+    const headers = { Authorization: `Bearer ${tokenCliente}` };
+    // PNG de 1x1 píxel.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const subida = await request.post(`${urlBase}/archivos/avatar`, {
+      headers,
+      multipart: { archivo: { name: "avatar.png", mimeType: "image/png", buffer: png } },
+    });
+    test.skip(subida.status() === 503, "El almacenamiento de archivos no está configurado");
+    expect(subida.status()).toBe(201);
+    const { url } = await subida.json();
+
+    const res = await request.put(`${urlBase}/perfil`, { headers, data: { avatarUrl: url } });
+    expect(res.status()).toBe(200);
+    expect((await res.json()).usuario.avatarUrl).toBe(url);
+
+    // La misma URL con otro dueño en la ruta no vale.
+    const ajena = url.replace(`/avatars/${clienteId}/`, "/avatars/00000000-0000-0000-0000-000000000000/");
+    const resAjena = await request.put(`${urlBase}/perfil`, { headers, data: { avatarUrl: ajena } });
+    expect(resAjena.status()).toBe(400);
+
+    await request.put(`${urlBase}/perfil`, { headers, data: { avatarUrl: null } });
+  });
+
+  test("13. GET /perfil incluye totalReservas y totalFavoritos", async ({ request }) => {
+    const res = await request.get(`${urlBase}/perfil`, {
+      headers: { Authorization: `Bearer ${tokenCliente}` },
+    });
+    expect(res.status()).toBe(200);
+
+    const { usuario } = await res.json();
+    expect(usuario.totalReservas).toBe(0);
+    expect(usuario.totalFavoritos).toBe(0);
+    expect(usuario).not.toHaveProperty("_count");
+  });
+
+  test("14. GET /usuarios pagina con pagina y limite (por defecto 20, maximo 100)", async ({ request }) => {
+    test.skip(!tokenAdmin, "No hay cuenta admin disponible para esta prueba");
+    const headers = { Authorization: `Bearer ${tokenAdmin}` };
+
+    const porDefecto = await (await request.get(`${urlBase}/usuarios`, { headers })).json();
+    expect(porDefecto.pagina).toBe(1);
+    expect(porDefecto.limite).toBe(20);
+    expect(typeof porDefecto.total).toBe("number");
+    expect(porDefecto.usuarios.length).toBeLessThanOrEqual(20);
+
+    const tope = await (await request.get(`${urlBase}/usuarios?limite=5000`, { headers })).json();
+    expect(tope.limite).toBe(100);
+
+    const invalido = await (await request.get(`${urlBase}/usuarios?limite=abc&pagina=-3`, { headers })).json();
+    expect(invalido.limite).toBe(20);
+    expect(invalido.pagina).toBe(1);
+
+    const pagina1 = await (await request.get(`${urlBase}/usuarios?limite=1&pagina=1`, { headers })).json();
+    const pagina2 = await (await request.get(`${urlBase}/usuarios?limite=1&pagina=2`, { headers })).json();
+    expect(pagina1.usuarios.length).toBeLessThanOrEqual(1);
+    if (pagina1.total > 1) {
+      expect(pagina2.usuarios).toHaveLength(1);
+      expect(pagina2.usuarios[0].id).not.toBe(pagina1.usuarios[0].id);
+    }
+  });
 });

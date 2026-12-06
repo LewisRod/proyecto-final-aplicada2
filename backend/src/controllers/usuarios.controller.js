@@ -16,17 +16,40 @@ const asociadoAlAdmin = (adminId) => ({
   reservas: { some: { vehiculo: { createdById: adminId } } },
 });
 
+const LIMITE_POR_DEFECTO = 20;
+const LIMITE_MAXIMO = 100;
+
+// Entero >= 1 o el valor por defecto si falta o no es válido.
+const enteroPositivo = (valor, porDefecto) => {
+  const n = Number.parseInt(valor, 10);
+  return Number.isInteger(n) && n >= 1 ? n : porDefecto;
+};
+
 export const listarUsuarios = async (req, res) => {
   try {
-    const usuarios = await prisma.usuario.findMany({
-      where: asociadoAlAdmin(req.usuario.id),
-      select: datosUsuario,
-      orderBy: { nombre: "asc" },
-    });
+    const limite = Math.min(
+      enteroPositivo(req.query.limite, LIMITE_POR_DEFECTO),
+      LIMITE_MAXIMO,
+    );
+    const pagina = enteroPositivo(req.query.pagina, 1);
+    const where = asociadoAlAdmin(req.usuario.id);
 
-    res.json({ usuarios });
+    const [usuarios, total] = await Promise.all([
+      prisma.usuario.findMany({
+        where,
+        select: datosUsuario,
+        // id desempata nombres iguales para que las páginas no se solapen.
+        orderBy: [{ nombre: "asc" }, { id: "asc" }],
+        skip: (pagina - 1) * limite,
+        take: limite,
+      }),
+      prisma.usuario.count({ where }),
+    ]);
+
+    res.json({ usuarios, total, pagina, limite });
   } catch (error) {
-    console.error(`\nError al listar usuarios: `, error);
+    console.error(`
+Error al listar usuarios: `, error);
     res.status(500).json({ error: "Error al listar usuarios" });
   }
 };
