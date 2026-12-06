@@ -1,11 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link, useRouter } from "expo-router";
 import useAuth from "../../context/AuthContext";
@@ -32,17 +26,25 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, isLoading, isBlocked, error, setError, sessionNotice } = useAuth();
+  const {
+    handleLogin,
+    handleGoogle,
+    isLoading,
+    isGoogleLoading,
+    isBlocked,
+    error,
+    setError,
+    sessionNotice,
+  } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState(null);
   const [formError, setFormError] = useState(null);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const displayError = formError || error;
 
-  useEffect(()=>{
+  useEffect(() => {
     setError(null);
-  },[]);
+  }, []);
 
   const cambiar = (campo) => (text) => {
     setForm((prev) => ({ ...prev, [campo]: text }));
@@ -139,11 +141,11 @@ export default function Login() {
 
           <AppButton
             title="Iniciar sesión con Google"
-            onAction={() => null}
+            onAction={handleGoogle}
             isDark={false}
             icon="google"
-            iconColor={colors.googleBlue}
             isLoading={isGoogleLoading}
+            disabled={isBlocked}
           />
 
           <View style={s.footer}>

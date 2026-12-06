@@ -36,15 +36,22 @@ const {
 
 export default function Signup() {
   const router = useRouter();
-  const { handleSignup, isLoading, isBlocked, error, setError } = useAuth();
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const {
+    handleSignup,
+    handleGoogle,
+    isLoading,
+    isGoogleLoading,
+    isBlocked,
+    error,
+    setError,
+  } = useAuth();
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [fieldErrors, setFieldErrors] = useState(null);
 
-  useEffect(()=>{
+  useEffect(() => {
     setError(null);
-  },[]);
+  }, []);
 
   const cambiar = (campo) => (text) => {
     setForm((prev) => ({ ...prev, [campo]: text }));
@@ -164,11 +171,11 @@ export default function Signup() {
 
           <AppButton
             title="Registrarse con Google"
-            onAction={() => null}
+            onAction={handleGoogle}
             isDark={false}
             icon="google"
-            iconColor={colors.googleBlue}
             isLoading={isGoogleLoading}
+            disabled={isBlocked}
           />
 
           <View style={s.footer}>

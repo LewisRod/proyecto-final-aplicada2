@@ -78,6 +78,20 @@ export const signup = (form) => {
   });
 };
 
+// Google por navegador: la app abre esta URL; el API la lleva a Google y al
+// terminar vuelve a `redirect` con ?codigo=... (o ?error=...).
+export const googleLoginUrl = (redirect) =>
+  `${API_URL}/auth/google/movil?redirect=${encodeURIComponent(redirect)}`;
+
+// Cambia el código de un solo uso por { token, usuario }.
+export const canjearCodigoGoogle = (codigo) => {
+  return request("/auth/google/canjear", {
+    method: "POST",
+    isAuth: false,
+    body: { codigo },
+  });
+};
+
 //Vehicles
 export const getVehicles = (filter ={}) => {
   const params = new URLSearchParams();
