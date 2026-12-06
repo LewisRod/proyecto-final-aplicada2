@@ -13,7 +13,11 @@ const datosUsuario = {
   createdAt: true,
 };
 
-const generarToken = (usuario) =>
+// Hash de una clave aleatoria; solo sirve para que el login tarde lo mismo
+// cuando el correo no existe o la cuenta no tiene contraseña.
+const HASH_RELLENO = bcrypt.hashSync(`relleno-${Math.random()}`, 10);
+
+export const generarToken = (usuario) =>
   jwt.sign(
     { id: usuario.id, email: usuario.email, rol: usuario.rol },
     process.env.JWT_SECRET,
@@ -68,13 +72,13 @@ export const login = async (req, res) => {
       select: { ...datosUsuario, password: true },
     });
 
-    if (!usuario) {
-      return res.status(401).json({ error: "Credenciales inválidas" });
-    }
+    // Si no existe o solo entra con Google (sin contraseña), se compara igual
+    // contra un hash de relleno: misma respuesta y mismo tiempo, para no
+    // revelar qué correos están registrados.
+    const hash = usuario?.password ?? HASH_RELLENO;
+    const valido = (await bcrypt.compare(password, hash)) && Boolean(usuario?.password);
 
-    const valido = await bcrypt.compare(password, usuario.password);
-
-    if (!valido) {
+    if (!usuario || !valido) {
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
 
@@ -89,16 +93,21 @@ export const login = async (req, res) => {
 
 export const getSession = async (req, res) => {
   try {
-    const usuario = await prisma.usuario.findUnique({
+    const encontrado = await prisma.usuario.findUnique({
       where: { id: req.usuario.id },
-      select: { ...datosUsuario },
+      select: { ...datosUsuario, password: true, googleId: true },
     });
 
-    if (!usuario) {
+    if (!encontrado) {
       return res.status(401).json({ error: "El usuario ya no existe" });
     }
 
-    res.json({ usuario });
+    // Formas de entrar, sin exponer el hash ni el id de Google: el frontend
+    // decide si muestra "Crear contraseña" o "Cambiar contraseña".
+    const { password, googleId, ...usuario } = encontrado;
+    res.json({
+      usuario: { ...usuario, tienePassword: Boolean(password), googleVinculado: Boolean(googleId) },
+    });
   } catch (error) {
     console.error(`\nError al obtener la sesion: ${error}`);
     res.status(500).json({ error: `Error al obtener la sesion` });

@@ -78,7 +78,10 @@ model Usuario {
   nombre    String
   email     String  @unique
   /// Hash bcrypt (bcryptjs). Nunca la contraseña en texto plano.
-  password  String
+  /// null = la cuenta solo entra con Google (aún no creó contraseña).
+  password  String?
+  /// "sub" de Google: identifica la cuenta de Google vinculada.
+  googleId  String? @unique @map("google_id")
   rol       Rol     @default(cliente)
   telefono  String? @map("phone")
   avatarUrl String? @map("avatar_url")
@@ -97,8 +100,9 @@ model Usuario {
   pagosCreados Pago[]
   favoritos    Favorito[]
 
-  solicitudesAdmin     SolicitudAdmin[] @relation("SolicitudDe")
-  solicitudesRevisadas SolicitudAdmin[] @relation("SolicitudRevisadaPor")
+  solicitudesAdmin     SolicitudAdmin[]    @relation("SolicitudDe")
+  solicitudesRevisadas SolicitudAdmin[]    @relation("SolicitudRevisadaPor")
+  tokensRecuperacion   TokenRecuperacion[]
 
   @@map("usuarios")
 }
@@ -225,4 +229,20 @@ model SolicitudAdmin {
   @@index([usuarioId])
   @@index([estado])
   @@map("solicitudes_admin")
+}
+
+/// Código de un solo uso para restablecer la contraseña (enlace por correo).
+/// Solo se guarda el hash SHA-256 del código, nunca el código.
+model TokenRecuperacion {
+  id        String    @id @default(uuid()) @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiraAt  DateTime  @map("expira_at") @db.Timestamptz(6)
+  usadoAt   DateTime? @map("usado_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("tokens_recuperacion")
 }
