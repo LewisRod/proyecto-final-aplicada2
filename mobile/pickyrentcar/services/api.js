@@ -1,9 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 const API_URL = process.env.EXPO_PUBLIC_URL_API;
 
+// Lo registra AuthContext: se llama cuando el servidor rechaza el token de una
+// petición autenticada (vencido o usuario borrado) para cerrar la sesión.
+let onUnauthorized = null;
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
 export const request = async (path, option = {}) => {
-  const { method = "GET", isAuth = true, body } = option;
-  console.log(API_URL);
+  const { method = "GET", isAuth = true, body, timeoutMs = 15000 } = option;
   let headers = {
     "Content-Type": "application/json",
   };
@@ -15,25 +21,41 @@ export const request = async (path, option = {}) => {
     }
   }
 
+  // AbortSignal.timeout no existe en todos los motores de React Native.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res;
   try {
-    const res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${API_URL}${path}`, {
       headers,
       method,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Sin esto, un servidor caído deja la app esperando indefinidamente.
+      signal: controller.signal,
     });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      throw new Error(data?.error || `Error del servidor (${res.status})`);
-    }
-    return data;
   } catch (error) {
-    if (error instanceof TypeError) {
-      throw new Error("No se pudo conectar con el servidor.");
+    throw new Error("No se pudo conectar con el servidor.");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  // Un proxy o un error del servidor pueden responder sin JSON.
+  const data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    if (res.status === 401 && isAuth) onUnauthorized?.();
+
+    const error = new Error(data?.error || `Error del servidor (${res.status})`);
+    error.status = res.status;
+    if (res.status === 429) {
+      // Segundos que faltan para poder reintentar (cabecera Retry-After).
+      const espera = Number(res.headers.get("Retry-After"));
+      error.retryAfter = Number.isFinite(espera) && espera > 0 ? espera : 60;
     }
     throw error;
   }
+  return data;
 };
 
 //Authentication
@@ -44,6 +66,10 @@ export const login = (form) => {
     body: { email: form.email, password: form.password },
   });
 };
+// Usuario actual según el servidor (rol y datos al día).
+export const getSession = () =>
+  request("/auth/session", { method: "GET", isAuth: true, timeoutMs: 6000 });
+
 export const signup = (form) => {
   return request("/auth/register", {
     method: "POST",
@@ -54,8 +80,11 @@ export const signup = (form) => {
 
 // Google por navegador: la app abre esta URL; el API la lleva a Google y al
 // terminar vuelve a `redirect` con ?codigo=... (o ?error=...).
-export const googleLoginUrl = (reto, redirect) =>
-  `${API_URL}/auth/google/movil?reto=${encodeURIComponent(reto)}&redirect=${encodeURIComponent(redirect)}`;
+// Solo se envía el reto (hash del verificador): sin dirección de regreso,
+// porque en Expo Go el enlace a la app no funciona y el intento de abrirlo
+// cortaba el flujo. Al cerrar la pestaña, la app recoge la sesión.
+export const googleLoginUrl = (reto) =>
+  `${API_URL}/auth/google/movil?reto=${encodeURIComponent(reto)}`;
 
 // Recoge la sesión de Google con el verificador secreto de la app.
 // Devuelve { status, data }: 200 = sesión, 404 = todavía no termina en Google,
@@ -137,7 +166,7 @@ export const getBookings = () => {
 };
 
 export const getVehicleReservations = (vehicleId) => {
-  return request(`/vehiculos/${vehicleId}/reservas`, {
+  return request(`/catalogo/vehiculos/${vehicleId}/reservas`, {
     method: "GET",
     isAuth: true,
   });
@@ -210,3 +239,72 @@ export const uploadReceipt = async ({ reservationId, archivo }) => {
   }
   return data;
 };
+// ---------------------------------------------------------------------------
+// Administrador (rol admin o superadmin)
+// ---------------------------------------------------------------------------
+const put = (path, body) => request(path, { method: "PUT", isAuth: true, body });
+
+export const getAdminReservations = () => request("/reservas", { method: "GET", isAuth: true });
+export const acceptReservation = (id) => put(`/reservas/${id}/aceptar`);
+export const cancelReservationAdmin = (id) => put(`/reservas/${id}/cancelar`);
+export const deliverReservation = (id) => put(`/reservas/${id}/entregar`);
+export const finishReservation = (id) => put(`/reservas/${id}/finalizar`);
+
+export const getAdminPayments = () => request("/pagos", { method: "GET", isAuth: true });
+export const confirmPayment = (id) => put(`/pagos/${id}/confirmar`);
+export const rejectPayment = (id, motivoRechazo) => put(`/pagos/${id}/rechazar`, { motivoRechazo });
+// URL firmada (10 min) para ver el comprobante privado.
+export const getReceiptUrl = (path) =>
+  request(`/archivos/comprobantes/url?path=${encodeURIComponent(path)}`, { method: "GET", isAuth: true });
+
+export const getAdminVehicles = () => request("/vehiculos", { method: "GET", isAuth: true });
+export const updateVehicleStatus = (id, status) => put(`/vehiculos/${id}`, { status });
+
+// Superadmin: solicitudes para ser administrador.
+export const getAdminRequests = (estado = "pendiente") =>
+  request(`/superadmin/solicitudes?estado=${estado}`, { method: "GET", isAuth: true });
+export const approveAdminRequest = (id) => put(`/superadmin/solicitudes/${id}/aprobar`);
+export const rejectAdminRequest = (id, motivo) => put(`/superadmin/solicitudes/${id}/rechazar`, { motivo });
+
+// Datos actuales de la cuenta (cualquier rol): nombre, foto, etc.
+export const getCurrentAccount = () => request("/auth/session", { method: "GET", isAuth: true });
+
+// Edita la cuenta propia (cualquier rol): { nombre, telefono, avatarUrl }.
+export const updateAccount = (data) => request("/cuenta", { method: "PUT", isAuth: true, body: data });
+
+// Sube una foto de perfil (multipart, campo "archivo") → { url }.
+// Con XMLHttpRequest y no con fetch: en Expo SDK 58 el fetch global es
+// expo/fetch, que no admite archivos { uri, name, type } en FormData (falla
+// antes de enviar). XHR de React Native sí los lee del teléfono.
+export const uploadAvatar = async ({ uri, mimeType, fileName }) => {
+  const token = await AsyncStorage.getItem("token");
+  const tipo = mimeType || "image/jpeg";
+  const form = new FormData();
+  form.append("archivo", { uri, type: tipo, name: fileName || `avatar.${tipo.split("/")[1] || "jpg"}` });
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}/archivos/avatar`);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.timeout = 60000;
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      if (xhr.status === 401) onUnauthorized?.();
+      const error = new Error(data?.error || `Error del servidor (${xhr.status})`);
+      error.status = xhr.status;
+      reject(error);
+    };
+    xhr.onerror = () => reject(new Error("No se pudo conectar con el servidor."));
+    xhr.ontimeout = () => reject(new Error("La subida tardó demasiado. Inténtalo de nuevo."));
+    // Sin Content-Type: XHR pone el boundary del multipart.
+    xhr.send(form);
+  });
+};
+
+// Borra del almacenamiento una foto de perfil anterior (solo propias).
+export const deleteAvatar = (url) =>
+  request("/archivos/avatar", { method: "DELETE", isAuth: true, body: { url } });

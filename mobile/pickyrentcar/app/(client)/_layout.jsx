@@ -1,6 +1,12 @@
-import { Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
+import useAuth from "../../context/AuthContext";
+import { esAdmin, rutaInicio } from "../../utils/roles.js";
 
 export default function ClientStack() {
+  const { user } = useAuth();
+  // Un administrador no usa las pantallas de cliente (el API le responde 403).
+  if (esAdmin(user)) return <Redirect href={rutaInicio(user)} />;
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />

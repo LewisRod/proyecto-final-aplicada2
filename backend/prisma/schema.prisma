@@ -80,6 +80,9 @@ model Usuario {
   /// Hash bcrypt (bcryptjs). Nunca la contraseña en texto plano.
   /// null = la cuenta solo entra con Google (aún no creó contraseña).
   password  String?
+  /// Última vez que se cambió o restableció la contraseña. Los tokens emitidos
+  /// antes de esta fecha dejan de valer.
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(6)
   /// "sub" de Google: identifica la cuenta de Google vinculada.
   googleId  String? @unique @map("google_id")
   rol       Rol     @default(cliente)

@@ -1,11 +1,15 @@
-import React, { useEffect, createContext, useState, useContext } from "react";
+import React, { useEffect, useRef, createContext, useState, useContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import {login, signup, googleLoginUrl, canjearVerificadorGoogle} from "../services/api.js"
+import { login, signup, getSession, googleLoginUrl, canjearVerificadorGoogle, setUnauthorizedHandler } from "../services/api.js"
 import { router } from "expo-router";
+import { rutaInicio } from "../utils/roles.js";
+import { queryClient } from "./QueryContext";
+
+const MENSAJE_SESION_VENCIDA = "Tu sesión venció. Inicia sesión de nuevo.";
 
 export const AuthContext = createContext();
 
@@ -16,6 +20,30 @@ export function AuthProvider({ children }){
     const [error, setError] = useState(null);
     const [token, setToken] = useState(null);
     const [isCheckingSession, setIsCheckingSession] = useState(true);
+    // Instante hasta el que el servidor nos bloqueó por demasiados intentos (429).
+    const [blockedUntil, setBlockedUntil] = useState(null);
+    // Aviso en el login cuando la sesión se cerró sola (token vencido o rechazado).
+    const [sessionNotice, setSessionNotice] = useState(null);
+    const sessionActive = useRef(false);
+
+    const isBlocked = blockedUntil !== null;
+
+    useEffect(() => {
+        if (blockedUntil === null) return;
+        const timer = setTimeout(
+            () => setBlockedUntil(null),
+            Math.max(0, blockedUntil - Date.now()),
+        );
+        return () => clearTimeout(timer);
+    }, [blockedUntil]);
+
+    // Guarda el mensaje y, si es un 429, bloquea los botones hasta que pase la espera.
+    const handleAuthError = (error) => {
+        setError(error.message);
+        if (error.status === 429 && error.retryAfter) {
+            setBlockedUntil(Date.now() + error.retryAfter * 1000);
+        }
+    };
 
     const verifyToken = async () => {
         try {
@@ -27,13 +55,29 @@ export function AuthProvider({ children }){
                 return;
             const decodeToken = jwtDecode(token);
             if (!decodeToken.exp || decodeToken.exp * 1000 < Date.now()) {
-                await AsyncStorage.removeItem("token");
+                await AsyncStorage.multiRemove(["token", "user"]);
+                setSessionNotice(MENSAJE_SESION_VENCIDA);
                 return;
             }
-            setToken(token);
-            setUser(JSON.parse(user));
+            try {
+                // Rol y datos al día: el guardado en el teléfono puede estar viejo.
+                const { usuario } = await getSession();
+                await AsyncStorage.setItem("user", JSON.stringify(usuario));
+                setToken(token);
+                setUser(usuario);
+            } catch (sessionError) {
+                if (sessionError.status === 401) {
+                    // El servidor ya no acepta el token (contraseña cambiada, cuenta borrada).
+                    await AsyncStorage.multiRemove(["token", "user"]);
+                    setSessionNotice(MENSAJE_SESION_VENCIDA);
+                    return;
+                }
+                // Sin conexión u otro fallo: seguir con los datos guardados.
+                setToken(token);
+                setUser(JSON.parse(user));
+            }
         } catch (error) {
-            await AsyncStorage.removeItem("token");
+            await AsyncStorage.multiRemove(["token", "user"]);
             setToken(null);
             setUser(null);
             setError(error.message);
@@ -49,6 +93,9 @@ export function AuthProvider({ children }){
     const saveToken = async (newToken, newUser) => {
         try {
             if (!newToken || !newUser) return;
+            // Nada de la sesión anterior (reservas, favoritos) debe verse en la nueva.
+            queryClient.clear();
+            setSessionNotice(null);
             await AsyncStorage.setItem("token", newToken);
             await AsyncStorage.setItem("user", JSON.stringify(newUser));
             setToken(newToken);
@@ -69,9 +116,9 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
-            setError(error.message);
+            handleAuthError(error);
         } finally {
             setIsLoading(false);
         }
@@ -87,9 +134,9 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
-            setError(error.message);
+            handleAuthError(error);
         } finally {
             setIsLoading(false);
         }
@@ -115,17 +162,9 @@ export function AuthProvider({ children }){
                 })
             ).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-            const redirect = Linking.createURL("auth/google");
-            const result = await WebBrowser.openAuthSessionAsync(googleLoginUrl(reto, redirect), redirect);
-
-            // Si el enlace de regreso sí abrió la app, puede traer un error.
-            if (result.type === "success") {
-                const { queryParams } = Linking.parse(result.url);
-                if (queryParams?.error) {
-                    setError(String(queryParams.error));
-                    return;
-                }
-            }
+            // Se espera a que el usuario cierre la pestaña de Google (en
+            // Android, cuando la app vuelve a primer plano).
+            await WebBrowser.openAuthSessionAsync(googleLoginUrl(reto), Linking.createURL("auth/google"));
 
             // Recoger la sesión con el verificador (unos intentos, por si el
             // API todavía está terminando con Google).
@@ -133,7 +172,7 @@ export function AuthProvider({ children }){
                 const { status, data } = await canjearVerificadorGoogle(verificador);
                 if (status === 200 && data.token && data.usuario) {
                     await saveToken(data.token, data.usuario);
-                    router.replace("/(client)/(tabs)/home");
+                    router.replace(rutaInicio(data.usuario));
                     return;
                 }
                 if (status !== 404) {
@@ -144,7 +183,7 @@ export function AuthProvider({ children }){
             }
             // Sigue pendiente: el usuario cerró Google sin terminar. Sin error.
         } catch (error) {
-            setError(error.message);
+            handleAuthError(error);
         } finally {
             setIsGoogleLoading(false);
         }
@@ -159,22 +198,39 @@ export function AuthProvider({ children }){
         await AsyncStorage.setItem("user", JSON.stringify(nuevo));
     };
 
-    const logout = async () => {
+    const closeSession = async (notice = null) => {
         try {
-            await AsyncStorage.removeItem("token");
-            await AsyncStorage.removeItem("user");
+            sessionActive.current = false;
+            await AsyncStorage.multiRemove(["token", "user"]);
+            queryClient.clear();
             setToken(null);
             setUser(null);
+            setSessionNotice(notice);
             router.replace("/(auth)/login");
         } catch (error) {
             setError(error.message);
         }
     };
 
+    // Sin parámetros a propósito: se usa directo como onPress.
+    const logout = () => closeSession(null);
+
+    // El servidor rechazó el token (vencido o cuenta borrada): cerrar sesión.
+    useEffect(() => {
+        sessionActive.current = Boolean(token);
+    }, [token]);
+
+    useEffect(() => {
+        setUnauthorizedHandler(() => {
+            if (sessionActive.current) closeSession(MENSAJE_SESION_VENCIDA);
+        });
+        return () => setUnauthorizedHandler(null);
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, isCheckingSession, isLoading, isGoogleLoading, error, setError
+                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, isCheckingSession, isLoading, isGoogleLoading, error, setError, isBlocked, sessionNotice
             }}
         >
             {children}

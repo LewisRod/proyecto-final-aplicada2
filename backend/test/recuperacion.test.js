@@ -20,6 +20,19 @@ mock.module(new URL("../src/lib/correo.js", import.meta.url).href, {
   },
 });
 
+// Estas pruebas repiten muchas peticiones desde una misma IP: el límite de
+// intentos tiene sus propias pruebas en rate-limit.test.js.
+const pasar = (req, res, next) => next();
+mock.module(new URL("../src/middlewares/rate-limit.middleware.js", import.meta.url).href, {
+  namedExports: {
+    limiteLoginIp: pasar,
+    limiteLoginEmail: pasar,
+    limiteRegistro: pasar,
+    limiteRecuperacion: pasar,
+    limiteCambioPassword: pasar,
+  },
+});
+
 const { default: authRoutes } = await import("../src/routes/auth.routes.js");
 const { errorMiddleware } = await import("../src/middlewares/error.middleware.js");
 
@@ -115,8 +128,9 @@ test("restablecer con código válido guarda la nueva contraseña", async () => 
   const where = prisma.tokenRecuperacion.updateMany.mock.calls[0].arguments[0].where;
   assert.equal(where.tokenHash, sha("t".repeat(43)));
   assert.equal(where.usadoAt, null);
-  const hash = prisma.usuario.update.mock.calls[0].arguments[0].data.password;
-  assert.ok(await bcrypt.compare("NuevaClave1", hash));
+  const datos = prisma.usuario.update.mock.calls[0].arguments[0].data;
+  assert.ok(await bcrypt.compare("NuevaClave1", datos.password));
+  assert.ok(datos.passwordChangedAt instanceof Date); // invalida los tokens anteriores
 });
 
 test("código usado, vencido o inventado: 400 y no cambia nada", async () => {

@@ -7,7 +7,13 @@ export const MAX_NOMBRE = 100;
 const MAX_EMAIL = 100;
 const MAX_PASSWORD_BYTES = 72;
 
-export const verificarToken = (req, res, next) => {
+/**
+ * Valida el JWT y lo contrasta con la base: el usuario debe existir y el token
+ * no puede ser anterior al último cambio de contraseña. El rol sale de la base,
+ * no del token: así un rol que el superadmin concede o quita vale al instante.
+ * Deja { id, email, rol } en req.usuario.
+ */
+export const verificarToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"];
 
   if (!authHeader) {
@@ -20,40 +26,49 @@ export const verificarToken = (req, res, next) => {
     return res.status(401).json({ error: "Formato de token inválido" });
   }
 
+  let payload;
   try {
-    req.usuario = jwt.verify(token, process.env.JWT_SECRET);
-
-    next();
+    payload = jwt.verify(token, process.env.JWT_SECRET);
   } catch (error) {
     return res.status(401).json({ error: "Token inválido o expirado" });
   }
-};
 
-/**
- * Rol actual leído de la base, no del token: así un rol que el superadmin
- * concede o quita vale al instante, sin esperar a que el token venza.
- * Deja el valor en req.usuario.rol.
- */
-const exigirRolActual = (rol, mensaje) => async (req, res, next) => {
-  const usuario = req.usuario?.id
-    ? await prisma.usuario.findUnique({ where: { id: req.usuario.id }, select: { rol: true } })
+  const usuario = payload?.id
+    ? await prisma.usuario.findUnique({
+        where: { id: payload.id },
+        select: { rol: true, passwordChangedAt: true },
+      })
     : null;
   if (!usuario) {
     return res.status(401).json({ error: "El usuario ya no existe" });
   }
-  req.usuario.rol = usuario.rol;
-  if (usuario.rol !== rol) {
+
+  // iat y el cambio se comparan en segundos: un token emitido en el mismo
+  // segundo del cambio (el que devuelve PUT /auth/password) sigue valiendo.
+  if (
+    usuario.passwordChangedAt &&
+    !(payload.iat >= Math.floor(usuario.passwordChangedAt.getTime() / 1000))
+  ) {
+    return res.status(401).json({ error: "La sesión venció. Inicia sesión de nuevo" });
+  }
+
+  req.usuario = { ...payload, rol: usuario.rol };
+  next();
+};
+
+const exigirRol = (rol, mensaje) => (req, res, next) => {
+  if (req.usuario?.rol !== rol) {
     return res.status(403).json({ error: mensaje });
   }
   next();
 };
 
-export const soloAdmin = exigirRolActual(
+export const soloAdmin = exigirRol(
   Rol.admin,
   "Acceso denegado: requieres rol de administrador",
 );
 
-export const soloSuperadmin = exigirRolActual(
+export const soloSuperadmin = exigirRol(
   Rol.superadmin,
   "Acceso denegado: requieres rol de super administrador",
 );

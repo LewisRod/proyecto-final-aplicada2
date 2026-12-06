@@ -1,6 +1,13 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../db.js";
 import { ejecutarTransaccion, errorPeticion } from "../utils/transacciones.js";
+import {
+  CANCELABLES_ADMIN,
+  CANCELABLES_CLIENTE,
+  SIGUIENTE_ESTADO,
+  nuevoPlazoPago,
+  vencerReservasPorPagar,
+} from "../utils/reservas.js";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +112,8 @@ export const crearReserva = async (req, res) => {
   const notas = validarTextoOpcional(body.notas, "notas", 2000);
   const dias = (fin - inicio) / (24 * 60 * 60 * 1000);
 
+  // Fuera de la transacción: si esta falla (p. ej. 409), el vencimiento se conserva.
+  await vencerReservasPorPagar(prisma);
   const reserva = await ejecutarTransaccion(async (tx) => {
     const cliente = await tx.usuario.findUnique({
       where: { id: req.usuario.id },
@@ -153,6 +162,7 @@ export const crearReserva = async (req, res) => {
 };
 
 export const listarMisReservas = async (req, res) => {
+  await vencerReservasPorPagar(prisma);
   const reservas = await prisma.reserva.findMany({
     where: { clientId: req.usuario.id },
     include: relacionesReserva,
@@ -163,6 +173,7 @@ export const listarMisReservas = async (req, res) => {
 
 export const obtenerMiReserva = async (req, res) => {
   validarId(req.params.id);
+  await vencerReservasPorPagar(prisma);
   const reserva = await prisma.reserva.findFirst({
     where: { id: req.params.id, clientId: req.usuario.id },
     include: relacionesReserva,
@@ -172,6 +183,7 @@ export const obtenerMiReserva = async (req, res) => {
 };
 
 export const listarReservas = async (req, res) => {
+  await vencerReservasPorPagar(prisma);
   const reservas = await prisma.reserva.findMany({
     where: { vehiculo: { createdById: req.usuario.id } },
     include: relacionesReserva,
@@ -182,6 +194,7 @@ export const listarReservas = async (req, res) => {
 
 export const obtenerReserva = async (req, res) => {
   validarId(req.params.id);
+  await vencerReservasPorPagar(prisma);
   const reserva = await prisma.reserva.findFirst({
     where: { id: req.params.id, vehiculo: { createdById: req.usuario.id } },
     include: relacionesReserva,
@@ -193,6 +206,7 @@ export const obtenerReserva = async (req, res) => {
 // Paso necesario antes de que el cliente pueda reportar el pago existente.
 export const aceptarReserva = async (req, res) => {
   validarId(req.params.id);
+  await vencerReservasPorPagar(prisma);
   const reserva = await ejecutarTransaccion(async (tx) => {
     const actual = await tx.reserva.findFirst({
       where: { id: req.params.id, vehiculo: { createdById: req.usuario.id } },
@@ -211,10 +225,81 @@ export const aceptarReserva = async (req, res) => {
       where: { id: actual.id },
       data: {
         status: "pendiente_pago",
-        paymentDueAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+        paymentDueAt: nuevoPlazoPago(),
       },
       include: relacionesReserva,
     });
   });
   res.json(reserva);
 };
+
+/**
+ * Cancela una reserva y marca como fallidos sus pagos en revisión, para que
+ * no queden pendientes de una reserva que ya no existe. Un pago ya completado
+ * se conserva (la devolución se gestiona fuera de la app).
+ */
+const cancelar = async (tx, actual, permitidos, quien) => {
+  if (!permitidos.includes(actual.status)) {
+    throw errorPeticion(409, `No se puede cancelar una reserva en estado ${actual.status}`);
+  }
+  await tx.pago.updateMany({
+    where: { reservationId: actual.id, estado: "pendiente" },
+    data: { estado: "fallido", motivoRechazo: `Reserva cancelada por ${quien}` },
+  });
+  return tx.reserva.update({
+    where: { id: actual.id },
+    data: { status: "cancelada" },
+    include: relacionesReserva,
+  });
+};
+
+/** PUT /reservas/:id/cancelar (admin dueño del vehículo) */
+export const cancelarReserva = async (req, res) => {
+  validarId(req.params.id);
+  const reserva = await ejecutarTransaccion(async (tx) => {
+    const actual = await tx.reserva.findFirst({
+      where: { id: req.params.id, vehiculo: { createdById: req.usuario.id } },
+    });
+    if (!actual) throw errorPeticion(404, "Reserva no encontrada");
+    return cancelar(tx, actual, CANCELABLES_ADMIN, "el administrador");
+  });
+  res.json(reserva);
+};
+
+/** PUT /reservas/mis-reservas/:id/cancelar (cliente dueño de la reserva) */
+export const cancelarMiReserva = async (req, res) => {
+  validarId(req.params.id);
+  const reserva = await ejecutarTransaccion(async (tx) => {
+    const actual = await tx.reserva.findFirst({
+      where: { id: req.params.id, clientId: req.usuario.id },
+    });
+    if (!actual) throw errorPeticion(404, "Reserva no encontrada");
+    if (actual.status === "confirmada") {
+      throw errorPeticion(409, "La reserva ya está pagada: contacta a la empresa para cancelarla");
+    }
+    return cancelar(tx, actual, CANCELABLES_CLIENTE, "el cliente");
+  });
+  res.json(reserva);
+};
+
+/** PUT /reservas/:id/entregar (confirmada → activa) y /finalizar (activa → finalizada) */
+const avanzar = (paso) => async (req, res) => {
+  validarId(req.params.id);
+  const { desde, hacia, error } = SIGUIENTE_ESTADO[paso];
+  const reserva = await ejecutarTransaccion(async (tx) => {
+    const actual = await tx.reserva.findFirst({
+      where: { id: req.params.id, vehiculo: { createdById: req.usuario.id } },
+    });
+    if (!actual) throw errorPeticion(404, "Reserva no encontrada");
+    if (actual.status !== desde) throw errorPeticion(409, error);
+    return tx.reserva.update({
+      where: { id: actual.id },
+      data: { status: hacia },
+      include: relacionesReserva,
+    });
+  });
+  res.json(reserva);
+};
+
+export const entregarReserva = avanzar("entregar");
+export const finalizarReserva = avanzar("finalizar");

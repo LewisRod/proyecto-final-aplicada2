@@ -1,7 +1,16 @@
-import { describe, test, expect } from "@jest/globals";
+import { describe, test, expect, jest } from "@jest/globals";
 import request from "supertest";
 import jwt from "jsonwebtoken";
-import app from "../src/app.js";
+
+// verificarToken consulta al usuario: se simula la base para no necesitarla.
+jest.unstable_mockModule("../src/db.js", () => ({
+  default: {
+    usuario: {
+      findUnique: jest.fn(async () => ({ rol: "cliente", passwordChangedAt: null })),
+    },
+  },
+}));
+const { default: app } = await import("../src/app.js");
 
 // Un secreto local solo para generar el token de esta prueba.
 process.env.JWT_SECRET = "secreto-exclusivo-para-pruebas";
