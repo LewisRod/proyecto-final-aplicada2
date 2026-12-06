@@ -1,11 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link, useRouter } from "expo-router";
 import useAuth from "../../context/AuthContext";
@@ -27,15 +21,22 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, handleGoogle, isLoading, isGoogleLoading, error, setError } = useAuth();
+  const {
+    handleLogin,
+    handleGoogle,
+    isLoading,
+    isGoogleLoading,
+    error,
+    setError,
+  } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
   const [formError, setFormError] = useState(null);
 
   const displayError = formError || error;
 
-  useEffect(()=>{
+  useEffect(() => {
     setError(null);
-  },[]);
+  }, []);
   return (
     <SafeAreaView style={s.container}>
       <ScrollView
@@ -73,7 +74,9 @@ export default function Login() {
               placeholder="nombre@empresa.com"
               leftIcon="mail-outline"
               value={form.email}
-              onChangeText={(text) => setForm((prev) => ({ ...prev, email: text }))}
+              onChangeText={(text) =>
+                setForm((prev) => ({ ...prev, email: text }))
+              }
               keyboardType="email-address"
               autoCapitalize="none"
             />
@@ -113,7 +116,6 @@ export default function Login() {
             onAction={handleGoogle}
             isDark={false}
             icon="google"
-            iconColor={colors.googleBlue}
             isLoading={isGoogleLoading}
           />
 

@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
+import GoogleIcon from "./GoogleIcon.jsx";
 import { theme } from "../../constants/Theme.js";
 
 const { colors, fontFamily, fontSize, fontWeight, radius, spacing, components } =
@@ -44,8 +45,16 @@ export default function ButtonComponent({
         <ActivityIndicator color={textColor} size="small" />
       ) : (
         <>
-          {icon && (
-            <FontAwesome name={icon} size={18} color={iconColor || textColor} />
+          {icon === "google" ? (
+            <GoogleIcon size={18} />
+          ) : (
+            icon && (
+              <FontAwesome
+                name={icon}
+                size={18}
+                color={iconColor || textColor}
+              />
+            )
           )}
 
           <Text style={[s.text, { color: textColor }, icon && s.textWithIcon]}>
