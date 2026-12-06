@@ -84,49 +84,13 @@ export default function TabsScreen() {
         name="profile"
         options={{
           title: "Perfil",
-          tabBarIcon: ({ size, focused }) => {
-            const avatarSize = Math.max(size + 4, 26);
-
-            return (
-              <View
-                style={[
-                  styles.avatarCircle,
-                  {
-                    width: avatarSize,
-                    height: avatarSize,
-                    borderRadius: avatarSize / 2,
-                    borderColor: focused ? activeColor : theme.colors.border,
-                    backgroundColor: focused
-                      ? activeColor
-                      : theme.colors.mutedForeground,
-                  },
-                ]}
-              >
-                {user?.avatarUrl ? (
-                  <Image
-                    source={{ uri: user.avatarUrl }}
-                    style={styles.avatarImage}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Text
-                    style={[
-                      styles.avatarText,
-                      {
-                        color: focused
-                          ? theme.colors.black
-                          : theme.colors.foreground,
-                        fontSize: Math.max(10, Math.round(avatarSize * 0.38)),
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {initials}
-                  </Text>
-                )}
-              </View>
-            );
-          },
+          tabBarIcon: ({ size, focused }) => (
+            <MaterialIcons
+              name="person"
+              color={focused ? activeColor : inactiveColor}
+              size={size}
+            />
+          ),
         }}
       />
 
