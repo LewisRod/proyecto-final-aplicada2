@@ -1,4 +1,16 @@
 import prisma from "../db.js";
+import { vencerReservasPorPagar } from "../utils/reservas.js";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Fecha AAAA-MM-DD válida (sin 30 de febrero) o null.
+const convertirFecha = (valor) => {
+  if (typeof valor !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return null;
+  const fecha = new Date(`${valor}T00:00:00.000Z`);
+  return Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor ? null : fecha;
+};
+
+const ERROR_FECHAS = "Las fechas deben ser válidas y tener formato AAAA-MM-DD.";
 
 export const obtenerCatalogoVehiculos = async (req, res) => {
     try {
@@ -27,9 +39,12 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
             ];
         }
 
-        if (fechaInicio && fechaFin) {
-            const inicio = new Date(fechaInicio);
-            const fin = new Date(fechaFin);
+        if (fechaInicio || fechaFin) {
+            const inicio = convertirFecha(fechaInicio);
+            const fin = convertirFecha(fechaFin);
+            if (!inicio || !fin) {
+                return res.status(400).json({ error: ERROR_FECHAS });
+            }
 
             if (inicio > fin) {
                 return res.status(400).json({ error: "La fecha de inicio no puede ser mayor que la fecha de fin." });
@@ -46,7 +61,8 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
             };
         }
 
-        if (favoritos && req.usuario?.id) {
+        // "?favoritos=false" no debe filtrar: solo "true" o "1".
+        if ((favoritos === "true" || favoritos === "1") && req.usuario?.id) {
             where.favoritos = {
                 some: {
                     userId: req.usuario.id
@@ -81,6 +97,9 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                 break;
         }
 
+        // Las reservas por pagar vencidas no deben ocultar vehículos.
+        if (where.reservas) await vencerReservasPorPagar(prisma);
+
         const vehiculos = await prisma.vehiculo.findMany({
             where,
             orderBy,
@@ -111,6 +130,9 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
 export const obtenerDetalleVehiculo = async (req, res) => {
     try {
         const { id } = req.params;
+        if (!UUID_REGEX.test(id)) {
+            return res.status(400).json({ error: 'ID inválido: debe ser un UUID' });
+        }
 
         const vehiculo = await prisma.vehiculo.findFirst({
             where: { id, status: 'available' },
@@ -146,12 +168,18 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
     const { id } = req.params;
     const { fechaInicio, fechaFin } = req.query;
 
+    if (!UUID_REGEX.test(id)) {
+      return res.status(400).json({ error: 'ID inválido: debe ser un UUID' });
+    }
     if (!fechaInicio || !fechaFin) {
       return res.status(400).json({ error: 'Debe proporcionar fechaInicio y fechaFin.' });
     }
 
-    const inicio = new Date(fechaInicio);
-    const fin = new Date(fechaFin);
+    const inicio = convertirFecha(fechaInicio);
+    const fin = convertirFecha(fechaFin);
+    if (!inicio || !fin) {
+      return res.status(400).json({ error: ERROR_FECHAS });
+    }
 
     if (inicio > fin) {
       return res.status(400).json({ error: 'La fecha de inicio debe ser anterior o igual a la fecha de fin.' });
@@ -175,6 +203,7 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
       return res.status(404).json({ error: 'Vehículo no encontrado o no disponible para alquiler.' });
     }
 
+    await vencerReservasPorPagar(prisma);
     const reservaSolapada = await prisma.reserva.findFirst({
       where: {
         vehicleId: id,
@@ -205,6 +234,47 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
       mensaje: 'El vehículo está disponible para las fechas solicitadas.'
     });
   } catch (error) {
-    res.status(500).json({ error: 'Error al verificar la disponibilidad' + error.message });
+    // No exponer detalles internos de la base al cliente.
+    console.error(`[catalogo] disponibilidad: ${error.message}`);
+    res.status(500).json({ error: 'Error al verificar la disponibilidad' });
+  }
+};
+
+/**
+ * GET /catalogo/vehiculos/:id/reservas
+ * Rangos de fechas ocupados del vehículo, para marcar el calendario.
+ * Solo fechas: nunca datos del cliente de otras reservas.
+ */
+export const obtenerFechasOcupadas = async (req, res) => {
+  const { id } = req.params;
+  if (!UUID_REGEX.test(id)) {
+    return res.status(400).json({ error: "ID inválido: debe ser un UUID" });
+  }
+  try {
+    const vehiculo = await prisma.vehiculo.findFirst({
+      where: { id, status: "available" },
+      select: { id: true },
+    });
+    if (!vehiculo) {
+      return res.status(404).json({ error: "Vehículo no encontrado o no disponible en el catálogo." });
+    }
+    await vencerReservasPorPagar(prisma);
+    // Mismo criterio que la creación de reservas: todo lo que no esté
+    // cancelado ni finalizado aparta las fechas.
+    const hoy = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const reservas = await prisma.reserva.findMany({
+      where: { vehicleId: id, status: { notIn: ["cancelada", "finalizada"] }, endDate: { gte: hoy } },
+      select: { startDate: true, endDate: true },
+      orderBy: { startDate: "asc" },
+    });
+    res.json(
+      reservas.map((r) => ({
+        fechaInicio: r.startDate.toISOString().slice(0, 10),
+        fechaFin: r.endDate.toISOString().slice(0, 10),
+      })),
+    );
+  } catch (error) {
+    console.error(`[catalogo] fechas ocupadas: ${error.message}`);
+    res.status(500).json({ error: "Error al obtener las fechas ocupadas" });
   }
 };

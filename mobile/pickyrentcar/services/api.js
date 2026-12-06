@@ -140,7 +140,7 @@ export const getBookings = () => {
 };
 
 export const getVehicleReservations = (vehicleId) => {
-  return request(`/vehiculos/${vehicleId}/reservas`, {
+  return request(`/catalogo/vehiculos/${vehicleId}/reservas`, {
     method: "GET",
     isAuth: true,
   });
