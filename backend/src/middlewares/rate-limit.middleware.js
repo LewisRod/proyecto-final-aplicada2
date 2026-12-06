@@ -41,15 +41,18 @@ export const crearLimitador = ({ minutos, limite, clave, soloFallos = false }) =
     },
   });
 
-// Login y Google: 10 fallos cada 15 min por IP y por correo.
-export const limiteLoginIp = crearLimitador({ minutos: 15, limite: 10, clave: porIp, soloFallos: true });
+// Una IP puede ser un aula, una oficina o una red móvil compartida: los
+// límites por IP son holgados. El que protege cada cuenta es el de por correo.
+
+// Login y Google: 30 fallos cada 15 min por IP y 10 por correo.
+export const limiteLoginIp = crearLimitador({ minutos: 15, limite: 30, clave: porIp, soloFallos: true });
 export const limiteLoginEmail = crearLimitador({ minutos: 15, limite: 10, clave: porEmail, soloFallos: true });
 
-// Registro: 5 cuentas por hora por IP (cuentan todas las peticiones).
-export const limiteRegistro = crearLimitador({ minutos: 60, limite: 5, clave: porIp });
+// Registro: 30 por hora por IP (cuentan todas las peticiones).
+export const limiteRegistro = crearLimitador({ minutos: 60, limite: 30, clave: porIp });
 
-// Recuperar y restablecer contraseña: 5 por 15 min por IP.
-export const limiteRecuperacion = crearLimitador({ minutos: 15, limite: 5, clave: porIp });
+// Recuperar y restablecer contraseña: 15 por 15 min por IP.
+export const limiteRecuperacion = crearLimitador({ minutos: 15, limite: 15, clave: porIp });
 
 // Cambiar contraseña con sesión: adivinar la "actual" desde un token robado.
 export const limiteCambioPassword = crearLimitador({

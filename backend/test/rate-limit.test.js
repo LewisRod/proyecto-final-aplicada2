@@ -46,9 +46,9 @@ before(async () => {
 });
 after(() => server.close());
 
-test("login: tras 10 fallos desde la misma IP responde 429 con Retry-After", async () => {
+test("login: tras 30 fallos desde la misma IP responde 429 con Retry-After", async () => {
   const ip = "10.1.0.1";
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 30; i++) {
     const r = await post(base, "/auth/login", { email: `u${i}@gmail.com`, password: "x" }, ip);
     assert.equal(r.status, 401);
   }
@@ -71,9 +71,9 @@ test("login: tras 10 fallos contra el mismo correo se bloquea aunque cambie la I
   assert.equal(r.status, 429);
 });
 
-test("recuperar contraseña: la sexta petición desde una IP responde 429", async () => {
+test("recuperar contraseña: la petición 16 desde una IP responde 429", async () => {
   const ip = "10.3.0.1";
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 15; i++) {
     const r = await post(base, "/auth/recuperar", { email: "a@gmail.com" }, ip);
     assert.equal(r.status, 200);
   }
@@ -81,9 +81,9 @@ test("recuperar contraseña: la sexta petición desde una IP responde 429", asyn
   assert.equal(r.status, 429);
 });
 
-test("registro: la sexta petición por hora desde una IP responde 429", async () => {
+test("registro: la petición 31 por hora desde una IP responde 429", async () => {
   const ip = "10.4.0.1";
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 30; i++) {
     const r = await post(base, "/auth/register", { nombre: "A", email: "x" }, ip); // 400 por validación
     assert.equal(r.status, 400);
   }
