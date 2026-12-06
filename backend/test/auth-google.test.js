@@ -6,6 +6,15 @@ import bcrypt from "bcryptjs";
 
 // Se simulan Prisma y la verificación de Google; rutas, JWT y bcrypt son reales.
 const prisma = { usuario: {} };
+
+// verificarToken consulta al usuario (rol y cambio de contraseña) antes que el
+// controlador: esa consulta se responde aparte y el resto lo decide cada prueba.
+const conSesion = (consulta) =>
+  mock.fn(async (args) =>
+    "passwordChangedAt" in (args.select ?? {})
+      ? { rol: "cliente", passwordChangedAt: null }
+      : consulta(args),
+  );
 mock.module(new URL("../src/db.js", import.meta.url).href, { exports: { default: prisma } });
 
 let respuestaGoogle;
@@ -60,7 +69,7 @@ after(() => server.close());
 beforeEach(() => {
   process.env.GOOGLE_CLIENT_IDS = "web-id";
   respuestaGoogle = { ...google };
-  prisma.usuario.findUnique = mock.fn(async () => null);
+  prisma.usuario.findUnique = conSesion(async () => null);
   prisma.usuario.create = mock.fn(async ({ data }) => ({ ...usuario, ...data, id: ID }));
   prisma.usuario.update = mock.fn(async ({ data }) => ({ ...usuario, ...data }));
 });
@@ -86,7 +95,7 @@ test("correo de Google sin verificar responde 401", async () => {
 });
 
 test("cuenta ya vinculada (googleId) entra y recibe nuestro JWT", async () => {
-  prisma.usuario.findUnique = mock.fn(async ({ where }) => (where.googleId === "g-123" ? usuario : null));
+  prisma.usuario.findUnique = conSesion(async ({ where }) => (where.googleId === "g-123" ? usuario : null));
   const r = await pedir("POST", "/auth/google", { credential: CREDENCIAL });
   assert.equal(r.status, 200);
   const payload = jwt.verify(r.body.token, process.env.JWT_SECRET);
@@ -96,7 +105,7 @@ test("cuenta ya vinculada (googleId) entra y recibe nuestro JWT", async () => {
 });
 
 test("correo existente CON contraseña: 409, no se vincula solo", async () => {
-  prisma.usuario.findUnique = mock.fn(async ({ where }) =>
+  prisma.usuario.findUnique = conSesion(async ({ where }) =>
     where.email ? { id: ID, password: "hash", googleId: null } : null,
   );
   const r = await pedir("POST", "/auth/google", { credential: CREDENCIAL });
@@ -105,7 +114,7 @@ test("correo existente CON contraseña: 409, no se vincula solo", async () => {
 });
 
 test("correo existente SIN contraseña ni Google: se vincula y entra", async () => {
-  prisma.usuario.findUnique = mock.fn(async ({ where }) =>
+  prisma.usuario.findUnique = conSesion(async ({ where }) =>
     where.email ? { id: ID, password: null, googleId: null } : null,
   );
   const r = await pedir("POST", "/auth/google", { credential: CREDENCIAL });
@@ -125,7 +134,7 @@ test("correo nuevo: crea un CLIENTE sin contraseña", async () => {
 });
 
 test("vincular una cuenta de Google que ya usa otro usuario: 409", async () => {
-  prisma.usuario.findUnique = mock.fn(async () => ({ id: OTRO }));
+  prisma.usuario.findUnique = conSesion(async () => ({ id: OTRO }));
   const token = jwt.sign({ id: ID, rol: "cliente" }, process.env.JWT_SECRET);
   const r = await pedir("POST", "/auth/google/vincular", { credential: CREDENCIAL }, token);
   assert.equal(r.status, 409);
@@ -139,17 +148,20 @@ test("vincular Google a la sesión actual", async () => {
 });
 
 test("crear contraseña sin tener una: no pide la actual", async () => {
-  prisma.usuario.findUnique = mock.fn(async () => ({ id: ID, password: null }));
+  prisma.usuario.findUnique = conSesion(async () => ({ id: ID, password: null }));
   const token = jwt.sign({ id: ID, rol: "cliente" }, process.env.JWT_SECRET);
   const r = await pedir("PUT", "/auth/password", { nueva: "NuevaClave1" }, token);
   assert.equal(r.status, 200);
   const hash = prisma.usuario.update.mock.calls[0].arguments[0].data.password;
   assert.ok(await bcrypt.compare("NuevaClave1", hash));
+  // Invalida los tokens anteriores y devuelve uno nuevo para esta sesión.
+  assert.ok(prisma.usuario.update.mock.calls[0].arguments[0].data.passwordChangedAt instanceof Date);
+  assert.equal(jwt.verify(r.body.token, process.env.JWT_SECRET).id, ID);
 });
 
 test("cambiar contraseña exige la actual correcta", async () => {
   const hash = await bcrypt.hash("ViejaClave1", 4);
-  prisma.usuario.findUnique = mock.fn(async () => ({ id: ID, password: hash }));
+  prisma.usuario.findUnique = conSesion(async () => ({ id: ID, password: hash }));
   const token = jwt.sign({ id: ID, rol: "cliente" }, process.env.JWT_SECRET);
   assert.equal((await pedir("PUT", "/auth/password", { nueva: "NuevaClave1" }, token)).status, 400);
   assert.equal((await pedir("PUT", "/auth/password", { actual: "Mala1234", nueva: "NuevaClave1" }, token)).status, 400);
@@ -162,7 +174,7 @@ test("contraseña nueva débil: 400", async () => {
 });
 
 test("login con contraseña en una cuenta que solo usa Google: 401 genérico", async () => {
-  prisma.usuario.findUnique = mock.fn(async () => ({ ...usuario, password: null }));
+  prisma.usuario.findUnique = conSesion(async () => ({ ...usuario, password: null }));
   const r = await pedir("POST", "/auth/login", { email: "ana@gmail.com", password: "Cualquiera1" });
   assert.equal(r.status, 401);
   assert.equal(r.body.error, "Credenciales inválidas");
