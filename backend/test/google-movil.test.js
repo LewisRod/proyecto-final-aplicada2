@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { after, before, beforeEach, mock, test } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
@@ -152,4 +153,70 @@ test("la página de regreso no permite inyectar HTML ni cerrar el script", async
   const html = await (await callback(state)).text();
   assert.ok(!html.includes("<script>alert(1)"), "no debe aparecer el script inyectado");
   assert.equal((html.match(/<script>/g) ?? []).length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Modo con verificador (Expo Go): no depende del enlace de regreso.
+// ---------------------------------------------------------------------------
+const nuevoVerificador = () => crypto.randomBytes(32).toString("base64url");
+const retoDe = (v) => crypto.createHash("sha256").update(v).digest("base64url");
+const canjearV = async (verificador) => {
+  const r = await fetch(`${base}/auth/google/canjear`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verificador }),
+  });
+  return { status: r.status, body: await r.json() };
+};
+const iniciarConReto = async (reto) => {
+  const r = await get(`/auth/google/movil?reto=${reto}`);
+  return { status: r.status, state: r.headers.get("location") && new URL(r.headers.get("location")).searchParams.get("state") };
+};
+
+test("reto mal formado o sin reto ni redirect: 400", async () => {
+  assert.equal((await get("/auth/google/movil?reto=corto")).status, 400);
+  assert.equal((await get("/auth/google/movil")).status, 400);
+});
+
+test("verificador: antes de terminar en Google responde 404 (pendiente)", async () => {
+  const v = nuevoVerificador();
+  await iniciarConReto(retoDe(v));
+  assert.equal((await canjearV(v)).status, 404);
+});
+
+test("verificador: flujo completo sin enlace de regreso y de un solo uso", async () => {
+  const v = nuevoVerificador();
+  const { status, state } = await iniciarConReto(retoDe(v));
+  assert.equal(status, 302);
+  const r = await callback(state);
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /Cierra esta ventana/);
+  assert.ok(!html.includes("<script>"), "sin redirect no hay script");
+  assert.ok(!html.includes('id="volver"'), "sin redirect no hay botón");
+
+  const primero = await canjearV(v);
+  assert.equal(primero.status, 200);
+  assert.equal(jwt.verify(primero.body.token, process.env.JWT_SECRET).id, ID);
+  assert.equal((await canjearV(v)).status, 404);
+});
+
+test("verificador equivocado no obtiene la sesión de otro", async () => {
+  const v = nuevoVerificador();
+  const { state } = await iniciarConReto(retoDe(v));
+  await callback(state);
+  assert.equal((await canjearV(nuevoVerificador())).status, 404);
+  assert.equal((await canjearV(v)).status, 200);
+});
+
+test("verificador: el 409 (correo con contraseña) llega a la app como error", async () => {
+  prisma.usuario.findUnique = mock.fn(async ({ where }) =>
+    where.email ? { id: ID, password: "hash", googleId: null } : null,
+  );
+  const v = nuevoVerificador();
+  const { state } = await iniciarConReto(retoDe(v));
+  await callback(state);
+  const r = await canjearV(v);
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /Ya existe una cuenta/);
 });
