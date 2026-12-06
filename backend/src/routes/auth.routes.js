@@ -7,6 +7,10 @@ import {
 } from "../controllers/auth-google.controller.js";
 import { getSession, login, registrar } from "../controllers/auth.controller.js";
 import {
+  recuperarPassword,
+  restablecerPassword,
+} from "../controllers/recuperacion.controller.js";
+import {
   requerirPassword,
   validarEmail,
   validarNombre,
@@ -30,5 +34,9 @@ router.get("/session", verificarToken, getSession);
 router.post("/google", loginGoogle);
 router.post("/google/vincular", verificarToken, vincularGoogle);
 router.put("/password", verificarToken, guardarPassword);
+
+// Recuperar contraseña por correo (enlace de un solo uso, 30 min).
+router.post("/recuperar", recuperarPassword);
+router.post("/restablecer", restablecerPassword);
 
 export default router;
