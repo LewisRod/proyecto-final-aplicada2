@@ -154,7 +154,7 @@ function TarjetaReserva({ reservaData }) {
           <Image
             source={vehiculo.imagen}
             style={s.imagenVehiculo}
-            resizeMode="contain"
+            resizeMode="cover"
           />
         ) : (
           <MaterialIcons

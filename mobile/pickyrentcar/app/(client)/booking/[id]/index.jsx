@@ -393,6 +393,13 @@ export default function ReservationDetail() {
                 <Text style={s.totalValor}>{reserva.total}</Text>
             </View>
 
+                        {estado === ESTADOS.pendientePago && (
+          <AppButton
+               title="Reportar pago"
+               onAction={() => router.push(`/(client)/payment/${reservaData.id}`)}
+           />
+           )}
+
             <AppButton
                 title="Reservar otro vehículo"
                 onAction={() => router.navigate("/(client)/(tabs)/vehicle")}

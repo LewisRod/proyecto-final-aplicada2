@@ -33,7 +33,34 @@ export const listarPagos = async (req, res) => {
   res.json(pagos);
 };
 
-
+export const listarMisPagos = async (req, res) => {
+  const pagos = await prisma.pago.findMany({
+    where: { reserva: { clientId: req.usuario.id } },
+    include: {
+      reserva: {
+        select: {
+          id: true,
+          numero: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          totalPrice: true,
+          vehiculo: {
+            select: {
+              id: true,
+              nombre: true,
+              brand: true,
+              model: true,
+              imageUrls: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(pagos);
+};
 
 
 

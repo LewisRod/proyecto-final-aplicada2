@@ -192,6 +192,53 @@ export const getBookingById = async (id) => {
     isAuth: true,
   });
 };
+
+//Payments
+export const getMyPayments = () => {
+  return request("/pagos/mis-pagos", { method: "GET", isAuth: true });
+};
+
+export const reportPayment = (form) => {
+  return request("/pagos", {
+    method: "POST",
+    isAuth: true,
+    body: {
+      reservationId: form.reservationId,
+      metodoPago: form.metodoPago,
+      referencia: form.referencia || undefined,
+      comprobantePath: form.comprobantePath || undefined,
+      notas: form.notas || undefined,
+    },
+  });
+};
+
+export const uploadReceipt = async ({ reservationId, archivo }) => {
+  const token = await AsyncStorage.getItem("token");
+  const formData = new FormData();
+  formData.append("reservationId", reservationId);
+  formData.append("archivo", {
+    uri: archivo.uri,
+    name: archivo.name,
+    type: archivo.type,
+  });
+
+  let res;
+  try {
+    res = await fetch(`${API_URL}/archivos/comprobantes`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor.");
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Error del servidor (${res.status})`);
+  }
+  return data;
+};
 // ---------------------------------------------------------------------------
 // Administrador (rol admin o superadmin)
 // ---------------------------------------------------------------------------
