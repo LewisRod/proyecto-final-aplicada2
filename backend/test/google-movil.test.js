@@ -47,6 +47,12 @@ const iniciar = async () => {
 };
 const callback = (state, extra = "&code=bueno") =>
   get(`/auth/google/callback?state=${encodeURIComponent(state)}${extra}`);
+/** El callback responde una página con el enlace de vuelta a la app. */
+const destinoDe = async (r) => {
+  const html = await r.text();
+  const href = html.match(/id="volver" href="([^"]+)"/)?.[1];
+  return href ? href.replace(/&amp;/g, "&") : null;
+};
 
 before(() => {
   process.env.JWT_SECRET = "secreto-local-exclusivo-pruebas";
@@ -92,20 +98,21 @@ test("callback con state falso o alterado: 400 y no vuelve a ninguna parte", asy
   const falso = jwt.sign({ tipo: "google-movil", redirect: "https://malicioso.com" }, "otra-clave");
   const r = await callback(falso);
   assert.equal(r.status, 400);
-  assert.equal(r.headers.get("location"), null);
+  assert.equal(await destinoDe(r), null);
 });
 
 test("si el usuario cancela en Google, vuelve a la app con error", async () => {
   const r = await callback(await iniciar(), "&error=access_denied");
-  const destino = new URL(r.headers.get("location"));
-  assert.ok(r.headers.get("location").startsWith(APP));
-  assert.ok(destino.searchParams.get("error"));
+  const href = await destinoDe(r);
+  assert.ok(href.startsWith(APP));
+  assert.ok(new URL(href).searchParams.get("error"));
 });
 
 test("flujo completo: vuelve con un código, el código da el JWT y solo sirve una vez", async () => {
   const r = await callback(await iniciar());
-  assert.equal(r.status, 302);
-  const destino = r.headers.get("location");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const destino = await destinoDe(r);
   assert.ok(destino.startsWith(APP));
   assert.ok(!destino.includes("token"), "el JWT no debe ir en la URL");
   const codigo = new URL(destino).searchParams.get("codigo");
@@ -121,15 +128,28 @@ test("correo con cuenta de contraseña: vuelve con el mensaje del 409", async ()
     where.email ? { id: ID, password: "hash", googleId: null } : null,
   );
   const r = await callback(await iniciar());
-  const error = new URL(r.headers.get("location")).searchParams.get("error");
+  const error = new URL(await destinoDe(r)).searchParams.get("error");
   assert.match(error, /Ya existe una cuenta/);
 });
 
 test("si Google rechaza el code, vuelve con error genérico", async () => {
   const r = await callback(await iniciar(), "&code=malo");
-  assert.equal(new URL(r.headers.get("location")).searchParams.get("error"), "No se pudo iniciar sesión con Google");
+  assert.equal(new URL(await destinoDe(r)).searchParams.get("error"), "No se pudo iniciar sesión con Google");
 });
 
 test("código inventado: 400", async () => {
   assert.equal((await canjear("no-existe")).status, 400);
+});
+
+test("la página de regreso no permite inyectar HTML ni cerrar el script", async () => {
+  prisma.usuario.findUnique = mock.fn(async ({ where }) =>
+    where.email ? { id: ID, password: "hash", googleId: null } : null,
+  );
+  const state = jwt.sign(
+    { tipo: "google-movil", redirect: 'exp://x/--/a"><script>alert(1)</script>' },
+    process.env.JWT_SECRET,
+  );
+  const html = await (await callback(state)).text();
+  assert.ok(!html.includes("<script>alert(1)"), "no debe aparecer el script inyectado");
+  assert.equal((html.match(/<script>/g) ?? []).length, 1);
 });
