@@ -12,6 +12,11 @@ import useAuth from "../../context/AuthContext";
 import AppTextInput from "../../components/ui/AppTextInput.jsx";
 import AppButton from "../../components/ui/AppButton.jsx";
 import { theme } from "../../constants/Theme.js";
+import {
+  juntarErrores,
+  validarEmail,
+  validarPasswordLogin,
+} from "../../utils/validation.js";
 
 const {
   colors,
@@ -27,8 +32,9 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, isLoading, isBlocked, error, setError } = useAuth();
+  const { handleLogin, isLoading, isBlocked, error, setError, sessionNotice } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
+  const [fieldErrors, setFieldErrors] = useState(null);
   const [formError, setFormError] = useState(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
@@ -37,6 +43,21 @@ export default function Login() {
   useEffect(()=>{
     setError(null);
   },[]);
+
+  const cambiar = (campo) => (text) => {
+    setForm((prev) => ({ ...prev, [campo]: text }));
+    setFieldErrors((prev) => (prev ? { ...prev, [campo]: null } : prev));
+  };
+
+  const iniciarSesion = () => {
+    const errores = juntarErrores({
+      email: validarEmail(form.email),
+      password: validarPasswordLogin(form.password),
+    });
+    setFieldErrors(errores);
+    if (!errores) handleLogin(form);
+  };
+
   return (
     <SafeAreaView style={s.container}>
       <ScrollView
@@ -74,7 +95,8 @@ export default function Login() {
               placeholder="nombre@empresa.com"
               leftIcon="mail-outline"
               value={form.email}
-              onChangeText={(text) => setForm((prev) => ({ ...prev, email: text }))}
+              error={fieldErrors?.email}
+              onChangeText={cambiar("email")}
               keyboardType="email-address"
               autoCapitalize="none"
             />
@@ -85,11 +107,16 @@ export default function Login() {
               leftIcon="lock-outline"
               rightIcon="visibility"
               value={form.password}
-              onChangeText={(text) =>
-                setForm((prev) => ({ ...prev, password: text }))
-              }
+              error={fieldErrors?.password}
+              onChangeText={cambiar("password")}
             />
           </View>
+
+          {sessionNotice && !displayError && (
+            <View style={s.errorBox}>
+              <Text style={s.errorText}>{sessionNotice}</Text>
+            </View>
+          )}
 
           {displayError && (
             <View style={s.errorBox}>
@@ -101,7 +128,7 @@ export default function Login() {
             title="Iniciar sesión"
             isLoading={isLoading}
             disabled={isBlocked}
-            onAction={() => handleLogin(form)}
+            onAction={iniciarSesion}
           />
 
           <View style={s.divider}>

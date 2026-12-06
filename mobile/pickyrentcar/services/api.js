@@ -9,7 +9,7 @@ export const setUnauthorizedHandler = (handler) => {
 };
 
 export const request = async (path, option = {}) => {
-  const { method = "GET", isAuth = true, body } = option;
+  const { method = "GET", isAuth = true, body, timeoutMs = 15000 } = option;
   let headers = {
     "Content-Type": "application/json",
   };
@@ -21,15 +21,23 @@ export const request = async (path, option = {}) => {
     }
   }
 
+  // AbortSignal.timeout no existe en todos los motores de React Native.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let res;
   try {
     res = await fetch(`${API_URL}${path}`, {
       headers,
       method,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Sin esto, un servidor caído deja la app esperando indefinidamente.
+      signal: controller.signal,
     });
   } catch (error) {
     throw new Error("No se pudo conectar con el servidor.");
+  } finally {
+    clearTimeout(timer);
   }
 
   // Un proxy o un error del servidor pueden responder sin JSON.
@@ -58,6 +66,10 @@ export const login = (form) => {
     body: { email: form.email, password: form.password },
   });
 };
+// Usuario actual según el servidor (rol y datos al día).
+export const getSession = () =>
+  request("/auth/session", { method: "GET", isAuth: true, timeoutMs: 6000 });
+
 export const signup = (form) => {
   return request("/auth/register", {
     method: "POST",

@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, createContext, useState, useContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
-import { login, signup, setUnauthorizedHandler } from "../services/api.js"
+import { login, signup, getSession, setUnauthorizedHandler } from "../services/api.js"
 import { router } from "expo-router";
+import { queryClient } from "./QueryContext";
+
+const MENSAJE_SESION_VENCIDA = "Tu sesión venció. Inicia sesión de nuevo.";
 
 export const AuthContext = createContext();
 
@@ -14,6 +17,8 @@ export function AuthProvider({ children }){
     const [isCheckingSession, setIsCheckingSession] = useState(true);
     // Instante hasta el que el servidor nos bloqueó por demasiados intentos (429).
     const [blockedUntil, setBlockedUntil] = useState(null);
+    // Aviso en el login cuando la sesión se cerró sola (token vencido o rechazado).
+    const [sessionNotice, setSessionNotice] = useState(null);
     const sessionActive = useRef(false);
 
     const isBlocked = blockedUntil !== null;
@@ -46,10 +51,26 @@ export function AuthProvider({ children }){
             const decodeToken = jwtDecode(token);
             if (!decodeToken.exp || decodeToken.exp * 1000 < Date.now()) {
                 await AsyncStorage.multiRemove(["token", "user"]);
+                setSessionNotice(MENSAJE_SESION_VENCIDA);
                 return;
             }
-            setToken(token);
-            setUser(JSON.parse(user));
+            try {
+                // Rol y datos al día: el guardado en el teléfono puede estar viejo.
+                const { usuario } = await getSession();
+                await AsyncStorage.setItem("user", JSON.stringify(usuario));
+                setToken(token);
+                setUser(usuario);
+            } catch (sessionError) {
+                if (sessionError.status === 401) {
+                    // El servidor ya no acepta el token (contraseña cambiada, cuenta borrada).
+                    await AsyncStorage.multiRemove(["token", "user"]);
+                    setSessionNotice(MENSAJE_SESION_VENCIDA);
+                    return;
+                }
+                // Sin conexión u otro fallo: seguir con los datos guardados.
+                setToken(token);
+                setUser(JSON.parse(user));
+            }
         } catch (error) {
             await AsyncStorage.multiRemove(["token", "user"]);
             setToken(null);
@@ -67,6 +88,9 @@ export function AuthProvider({ children }){
     const saveToken = async (newToken, newUser) => {
         try {
             if (!newToken || !newUser) return;
+            // Nada de la sesión anterior (reservas, favoritos) debe verse en la nueva.
+            queryClient.clear();
+            setSessionNotice(null);
             await AsyncStorage.setItem("token", newToken);
             await AsyncStorage.setItem("user", JSON.stringify(newUser));
             setToken(newToken);
@@ -87,7 +111,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace("/(client)/(tabs)/home");
         } catch (error) {
             handleAuthError(error);
         } finally {
@@ -105,7 +129,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace("/(client)/(tabs)/home");
         } catch (error) {
             handleAuthError(error);
         } finally {
@@ -113,17 +137,22 @@ export function AuthProvider({ children }){
         }
     };
 
-    const logout = async () => {
+    const closeSession = async (notice = null) => {
         try {
             sessionActive.current = false;
             await AsyncStorage.multiRemove(["token", "user"]);
+            queryClient.clear();
             setToken(null);
             setUser(null);
+            setSessionNotice(notice);
             router.replace("/(auth)/login");
         } catch (error) {
             setError(error.message);
         }
     };
+
+    // Sin parámetros a propósito: se usa directo como onPress.
+    const logout = () => closeSession(null);
 
     // El servidor rechazó el token (vencido o cuenta borrada): cerrar sesión.
     useEffect(() => {
@@ -132,7 +161,7 @@ export function AuthProvider({ children }){
 
     useEffect(() => {
         setUnauthorizedHandler(() => {
-            if (sessionActive.current) logout();
+            if (sessionActive.current) closeSession(MENSAJE_SESION_VENCIDA);
         });
         return () => setUnauthorizedHandler(null);
     }, []);
@@ -140,7 +169,7 @@ export function AuthProvider({ children }){
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, logout, isCheckingSession, isLoading, error, setError, isBlocked
+                token, user, handleSignup, handleLogin, logout, isCheckingSession, isLoading, error, setError, isBlocked, sessionNotice
             }}
         >
             {children}

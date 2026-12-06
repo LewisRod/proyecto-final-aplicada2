@@ -15,6 +15,12 @@ import useAuth from "../../context/AuthContext";
 import AppTextInput from "../../components/ui/AppTextInput.jsx";
 import AppButton from "../../components/ui/AppButton.jsx";
 import { theme } from "../../constants/Theme.js";
+import {
+  juntarErrores,
+  validarEmail,
+  validarNombre,
+  validarPasswordNueva,
+} from "../../utils/validation.js";
 
 const {
   colors,
@@ -34,10 +40,27 @@ export default function Signup() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState(null);
 
   useEffect(()=>{
     setError(null);
   },[]);
+
+  const cambiar = (campo) => (text) => {
+    setForm((prev) => ({ ...prev, [campo]: text }));
+    setFieldErrors((prev) => (prev ? { ...prev, [campo]: null } : prev));
+  };
+
+  const crearCuenta = () => {
+    const errores = juntarErrores({
+      nombre: validarNombre(form.nombre),
+      email: validarEmail(form.email),
+      password: validarPasswordNueva(form.password),
+    });
+    setFieldErrors(errores);
+    if (!errores) handleSignup(form);
+  };
+
   return (
     <SafeAreaView style={s.container}>
       <ScrollView
@@ -73,9 +96,8 @@ export default function Signup() {
               placeholder="Ej. Juan Pérez"
               leftIcon="person-outline"
               value={form.nombre}
-              onChangeText={(text) =>
-                setForm((prev) => ({ ...prev, nombre: text }))
-              }
+              error={fieldErrors?.nombre}
+              onChangeText={cambiar("nombre")}
             />
 
             <AppTextInput
@@ -85,9 +107,8 @@ export default function Signup() {
               keyboardType="email-address"
               autoCapitalize="none"
               value={form.email}
-              onChangeText={(text) =>
-                setForm((prev) => ({ ...prev, email: text }))
-              }
+              error={fieldErrors?.email}
+              onChangeText={cambiar("email")}
             />
 
             <AppTextInput
@@ -96,9 +117,8 @@ export default function Signup() {
               leftIcon="lock-open"
               rightIcon="visibility"
               value={form.password}
-              onChangeText={(text) =>
-                setForm((prev) => ({ ...prev, password: text }))
-              }
+              error={fieldErrors?.password}
+              onChangeText={cambiar("password")}
             />
           </View>
 
@@ -133,7 +153,7 @@ export default function Signup() {
             title="Crear cuenta"
             isLoading={isLoading}
             disabled={isBlocked}
-            onAction={() => handleSignup(form)}
+            onAction={crearCuenta}
           />
 
           <View style={s.divider}>
