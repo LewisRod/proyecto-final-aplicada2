@@ -20,6 +20,19 @@ mock.module(new URL("../src/lib/correo.js", import.meta.url).href, {
   },
 });
 
+// Estas pruebas repiten muchas peticiones desde una misma IP: el límite de
+// intentos tiene sus propias pruebas en rate-limit.test.js.
+const pasar = (req, res, next) => next();
+mock.module(new URL("../src/middlewares/rate-limit.middleware.js", import.meta.url).href, {
+  namedExports: {
+    limiteLoginIp: pasar,
+    limiteLoginEmail: pasar,
+    limiteRegistro: pasar,
+    limiteRecuperacion: pasar,
+    limiteCambioPassword: pasar,
+  },
+});
+
 const { default: authRoutes } = await import("../src/routes/auth.routes.js");
 const { errorMiddleware } = await import("../src/middlewares/error.middleware.js");
 

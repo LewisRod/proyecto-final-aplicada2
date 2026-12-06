@@ -11,6 +11,13 @@ import {
   restablecerPassword,
 } from "../controllers/recuperacion.controller.js";
 import {
+  limiteCambioPassword,
+  limiteLoginEmail,
+  limiteLoginIp,
+  limiteRecuperacion,
+  limiteRegistro,
+} from "../middlewares/rate-limit.middleware.js";
+import {
   requerirPassword,
   validarEmail,
   validarNombre,
@@ -22,21 +29,22 @@ const router = Router();
 
 router.post(
   "/register",
+  limiteRegistro,
   validarNombre,
   validarEmail,
   validarPassword,
   registrar,
 );
-router.post("/login", validarEmail, requerirPassword, login);
+router.post("/login", limiteLoginIp, limiteLoginEmail, validarEmail, requerirPassword, login);
 router.get("/session", verificarToken, getSession);
 
 // Google (ID token) y contraseña para cuentas que entraban solo con Google.
-router.post("/google", loginGoogle);
-router.post("/google/vincular", verificarToken, vincularGoogle);
-router.put("/password", verificarToken, guardarPassword);
+router.post("/google", limiteLoginIp, loginGoogle);
+router.post("/google/vincular", verificarToken, limiteCambioPassword, vincularGoogle);
+router.put("/password", verificarToken, limiteCambioPassword, guardarPassword);
 
 // Recuperar contraseña por correo (enlace de un solo uso, 30 min).
-router.post("/recuperar", recuperarPassword);
-router.post("/restablecer", restablecerPassword);
+router.post("/recuperar", limiteRecuperacion, recuperarPassword);
+router.post("/restablecer", limiteRecuperacion, restablecerPassword);
 
 export default router;

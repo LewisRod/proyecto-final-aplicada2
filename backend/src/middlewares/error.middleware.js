@@ -11,7 +11,7 @@ export const errorMiddleware = (error, req, res, next) => {
   }
 
   // Errores de validación y reglas de negocio de los módulos.
-  if ([400, 401, 403, 404, 409, 503].includes(error?.status)) {
+  if ([400, 401, 403, 404, 409, 429, 503].includes(error?.status)) {
     return res.status(error.status).json({ error: error.message });
   }
 
