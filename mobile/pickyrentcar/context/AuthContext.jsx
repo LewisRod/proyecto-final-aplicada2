@@ -6,6 +6,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import {login, signup, googleLoginUrl, canjearVerificadorGoogle} from "../services/api.js"
 import { router } from "expo-router";
+import { rutaInicio } from "../utils/roles.js";
 
 export const AuthContext = createContext();
 
@@ -69,7 +70,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
             setError(error.message);
         } finally {
@@ -87,7 +88,7 @@ export function AuthProvider({ children }){
                 return;
             }
             await saveToken(data.token, data.usuario);
-            router.push("/(client)/(tabs)/home");
+            router.replace(rutaInicio(data.usuario));
         } catch (error) {
             setError(error.message);
         } finally {
@@ -125,7 +126,7 @@ export function AuthProvider({ children }){
                 const { status, data } = await canjearVerificadorGoogle(verificador);
                 if (status === 200 && data.token && data.usuario) {
                     await saveToken(data.token, data.usuario);
-                    router.replace("/(client)/(tabs)/home");
+                    router.replace(rutaInicio(data.usuario));
                     return;
                 }
                 if (status !== 404) {
