@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -11,9 +10,12 @@ datasource db {
 // Enums
 // ============================================================================
 
+/// superadmin: administra la plataforma (aprueba quién puede ser admin).
+/// admin: dueño de flota. cliente: alquila. Todos se registran como cliente.
 enum Rol {
   admin
   cliente
+  superadmin
 
   @@map("rol")
 }
@@ -57,6 +59,15 @@ enum EstadoPago {
   @@map("estado_pago")
 }
 
+/// Solicitud de un cliente para pasar a admin (publicar vehículos).
+enum EstadoSolicitud {
+  pendiente
+  aprobada
+  rechazada
+
+  @@map("estado_solicitud")
+}
+
 // ============================================================================
 // Modelos
 // ============================================================================
@@ -85,6 +96,9 @@ model Usuario {
   reservas     Reserva[]
   pagosCreados Pago[]
   favoritos    Favorito[]
+
+  solicitudesAdmin     SolicitudAdmin[] @relation("SolicitudDe")
+  solicitudesRevisadas SolicitudAdmin[] @relation("SolicitudRevisadaPor")
 
   @@map("usuarios")
 }
@@ -170,7 +184,7 @@ model Pago {
 
   reserva   Reserva  @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   createdBy Usuario? @relation(fields: [createdById], references: [id], onDelete: SetNull)
- 
+
   @@index([reservationId])
   @@index([estado])
   @@map("pagos")
@@ -188,4 +202,27 @@ model Favorito {
   @@unique([userId, vehicleId])
   @@index([vehicleId])
   @@map("favorites")
+}
+
+/// Un cliente pide ser admin; un superadmin la aprueba o la rechaza.
+/// Solo puede haber una pendiente por usuario (índice parcial en la migración).
+model SolicitudAdmin {
+  id            String          @id @default(uuid()) @db.Uuid
+  usuarioId     String          @map("usuario_id") @db.Uuid
+  nombreNegocio String          @map("nombre_negocio")
+  telefono      String?
+  mensaje       String?
+  estado        EstadoSolicitud @default(pendiente)
+  motivoRechazo String?         @map("motivo_rechazo")
+  revisadoPorId String?         @map("revisado_por") @db.Uuid
+  revisadoAt    DateTime?       @map("revisado_at") @db.Timestamptz(6)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  usuario     Usuario  @relation("SolicitudDe", fields: [usuarioId], references: [id], onDelete: Cascade)
+  revisadoPor Usuario? @relation("SolicitudRevisadaPor", fields: [revisadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId])
+  @@index([estado])
+  @@map("solicitudes_admin")
 }
