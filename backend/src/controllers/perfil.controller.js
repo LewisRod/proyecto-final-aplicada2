@@ -14,16 +14,27 @@ export const obtenerPerfil = async (req, res) => {
   try {
     const usuario = await prisma.usuario.findUnique({
       where: { id: req.usuario.id },
-      select: datosPerfil,
+      select: {
+        ...datosPerfil,
+        _count: { select: { reservas: true, favoritos: true } },
+      },
     });
 
     if (!usuario) {
       return res.status(404).json({ error: "Usuario no encontrado" });
     }
 
-    res.json({ usuario });
+    const { _count, ...datos } = usuario;
+    res.json({
+      usuario: {
+        ...datos,
+        totalReservas: _count.reservas,
+        totalFavoritos: _count.favoritos,
+      },
+    });
   } catch (error) {
-    console.error(`\nError al obtener el perfil: `, error);
+    console.error(`
+Error al obtener el perfil: `, error);
     res.status(500).json({ error: "Error al obtener el perfil" });
   }
 };
@@ -31,11 +42,11 @@ export const obtenerPerfil = async (req, res) => {
 export const actualizarPerfil = async (req, res) => {
   try {
     // Solo estos campos son editables. Prisma omite los que llegan undefined.
-    const { nombre, telefono } = req.body;
+    const { nombre, telefono, avatarUrl } = req.body;
 
     const usuario = await prisma.usuario.update({
       where: { id: req.usuario.id },
-      data: { nombre, telefono },
+      data: { nombre, telefono, avatarUrl },
       select: datosPerfil,
     });
 
