@@ -30,8 +30,7 @@ const {
 
 export default function Signup() {
   const router = useRouter();
-  const { handleSignup, isLoading, error, setError } = useAuth();
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const { handleSignup, handleGoogle, isLoading, isGoogleLoading, error, setError } = useAuth();
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
@@ -143,7 +142,7 @@ export default function Signup() {
 
           <AppButton
             title="Registrarse con Google"
-            onAction={() => null}
+            onAction={handleGoogle}
             isDark={false}
             icon="google"
             iconColor={colors.googleBlue}

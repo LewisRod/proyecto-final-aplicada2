@@ -27,10 +27,9 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, isLoading, error, setError } = useAuth();
+  const { handleLogin, handleGoogle, isLoading, isGoogleLoading, error, setError } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
   const [formError, setFormError] = useState(null);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const displayError = formError || error;
 
@@ -111,7 +110,7 @@ export default function Login() {
 
           <AppButton
             title="Iniciar sesión con Google"
-            onAction={() => null}
+            onAction={handleGoogle}
             isDark={false}
             icon="google"
             iconColor={colors.googleBlue}

@@ -1,13 +1,16 @@
 import React, { useEffect, createContext, useState, useContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
-import {login, signup} from "../services/api.js"
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
+import {login, signup, googleLoginUrl, canjearCodigoGoogle} from "../services/api.js"
 import { router } from "expo-router";
 
 export const AuthContext = createContext();
 
 export function AuthProvider({ children }){
     const [isLoading, setIsLoading] = useState(false);
+    const [isGoogleLoading, setIsGoogleLoading] = useState(false);
     const [user, setUser] = useState(null);
     const [error, setError] = useState(null);
     const [token, setToken] = useState(null);
@@ -91,6 +94,41 @@ export function AuthProvider({ children }){
         }
     };
 
+    // Inicia sesión (o registra) con Google por el navegador. Funciona en
+    // Expo Go: la app abre el API, el API lleva a Google y al terminar vuelve
+    // a la app con un código de un solo uso que se cambia por el JWT.
+    const handleGoogle = async () => {
+        try {
+            setIsGoogleLoading(true);
+            setError(null);
+            // En Expo Go: exp://IP:8081/--/auth/google · en un build: pickyrentcar://auth/google
+            const redirect = Linking.createURL("auth/google");
+            const result = await WebBrowser.openAuthSessionAsync(googleLoginUrl(redirect), redirect);
+            if (result.type !== "success") return; // el usuario cerró el navegador
+
+            const { queryParams } = Linking.parse(result.url);
+            if (queryParams?.error) {
+                setError(String(queryParams.error));
+                return;
+            }
+            if (!queryParams?.codigo) {
+                setError("No se pudo iniciar sesión con Google.");
+                return;
+            }
+            const data = await canjearCodigoGoogle(String(queryParams.codigo));
+            if (!data.token || !data.usuario) {
+                setError(data.error || "No se pudo iniciar sesión con Google.");
+                return;
+            }
+            await saveToken(data.token, data.usuario);
+            router.replace("/(client)/(tabs)/home");
+        } catch (error) {
+            setError(error.message);
+        } finally {
+            setIsGoogleLoading(false);
+        }
+    };
+
     const logout = async () => {
         try {
             await AsyncStorage.removeItem("token");
@@ -106,7 +144,7 @@ export function AuthProvider({ children }){
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, logout, isCheckingSession, isLoading, error, setError
+                token, user, handleSignup, handleLogin, handleGoogle, logout, isCheckingSession, isLoading, isGoogleLoading, error, setError
             }}
         >
             {children}
