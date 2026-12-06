@@ -12,6 +12,7 @@ import reservasRoutes from "./routes/reservas.routes.js";
 import archivosRoutes from "./routes/archivos.routes.js";
 import solicitudesRoutes from "./routes/solicitudes.routes.js";
 import superadminRoutes from "./routes/superadmin.routes.js";
+import favoritosRoutes from "./routes/favoritos.routes.js";
 
 // Exportar la aplicación permite usar Supertest sin ejecutar app.listen aquí.
 const app = express();
@@ -34,6 +35,7 @@ app.use("/reservas", reservasRoutes);
 app.use("/archivos", archivosRoutes);
 app.use("/solicitudes-admin", solicitudesRoutes);
 app.use("/superadmin", superadminRoutes);
+app.use("/favoritos", favoritosRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

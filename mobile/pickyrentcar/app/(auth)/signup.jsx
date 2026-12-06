@@ -30,13 +30,20 @@ const {
 
 export default function Signup() {
   const router = useRouter();
-  const { handleSignup, handleGoogle, isLoading, isGoogleLoading, error, setError } = useAuth();
+  const {
+    handleSignup,
+    handleGoogle,
+    isLoading,
+    isGoogleLoading,
+    error,
+    setError,
+  } = useAuth();
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
-  useEffect(()=>{
+  useEffect(() => {
     setError(null);
-  },[]);
+  }, []);
   return (
     <SafeAreaView style={s.container}>
       <ScrollView
@@ -145,7 +152,6 @@ export default function Signup() {
             onAction={handleGoogle}
             isDark={false}
             icon="google"
-            iconColor={colors.googleBlue}
             isLoading={isGoogleLoading}
           />
 

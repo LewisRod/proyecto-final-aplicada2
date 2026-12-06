@@ -102,6 +102,20 @@ export const getVehiclesId = (id) => {
 };
 
 //Profile
+export const getProfile = () => {
+  return request("/perfil", { method: "GET", isAuth: true });
+};
+
+export const updateProfile = (data) => {
+  return request("/perfil", {
+    method: "PUT",
+    isAuth: true,
+    body: {
+      nombre: data.nombre,
+      telefono: data.telefono,
+    },
+  });
+};
 
 //Bookings
 
