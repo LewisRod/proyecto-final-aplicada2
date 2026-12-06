@@ -116,12 +116,19 @@ export default function Reserve() {
     : status.cancelada;
 
   const abrirConfirmacion = () => {
+    
     if (!vehiculo.id) return setError("Selecciona un vehículo primero.");
+
     if (!fechaInicio || !fechaFin) {
       return setError("Selecciona recogida y devolución.");
     }
-    if (!nombreCliente.trim() || !telefonoCliente.trim()) {
-      return setError("Completa tu nombre y teléfono.");
+
+    if (!telefonoCliente.trim()) {
+      return setError("Completa tu teléfono.");
+    }
+
+    if (telefonoCliente.length < 10) {
+      return setError("El teléfono debe tener 10 dígitos.");
     }
 
     setError("");
@@ -300,9 +307,12 @@ export default function Reserve() {
             label="Teléfono *"
             leftIcon="call"
             value={telefonoCliente}
-            onChangeText={setTelefonoCliente}
-            keyboardType="phone-pad"
-            placeholder="809-000-0000"
+            onChangeText={(t) =>
+              setTelefonoCliente(t.replace(/\D/g, "").slice(0, 10))
+            }
+            keyboardType="number-pad"
+            maxLength={10}
+            placeholder="8090000000"
           />
 
           <AppTextInput
