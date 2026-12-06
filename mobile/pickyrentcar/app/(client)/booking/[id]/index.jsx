@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import { theme } from "../../../../constants/Theme";
+import AppButton from "../../../../components/ui/AppButton";
 import { useBookingDetail } from "../../../../features/vehicle/hook/useBooking";
 
 const {
@@ -74,6 +75,8 @@ const ALIAS_ESTADO = {
   pendiente_pago: "pendientePago",
   active: "activa",
   activa: "activa",
+  confirmed: "activa",
+  confirmada: "activa",
   completed: "finalizada",
   finalizada: "finalizada",
   cancelled: "cancelada",
@@ -120,6 +123,12 @@ const formatDateTime = (valor) => {
   });
 };
 
+const formatMoney = (valor) =>
+  `RD$${Number(valor || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const calculateDays = (inicio, fin) => {
   const a = parseDate(inicio);
   const b = parseDate(fin);
@@ -163,7 +172,7 @@ export default function ReservationDetail() {
         )
         : reservaApi?.reserva || reservaApi?.data || reservaApi;
 
-    const vehiculoData = reservaData?.vehiculo;
+    const vehiculoData = reservaData?.vehiculo || {};
 
     const volverAtras = () => {
         if (router.canGoBack()) {
@@ -233,6 +242,8 @@ export default function ReservationDetail() {
         devolucion: formatDate(fechaFin),
         duracion: dias > 0 ? `${dias} ${dias === 1 ? "día" : "días"}` : "—",
         lugar: reservaData.location || reservaData.lugar || "Por coordinar",
+        tarifa: formatMoney(reservaData.dailyPrice ?? reservaData.tarifaDiaria),
+        total: formatMoney(reservaData.totalPrice ?? reservaData.total),
     };
 
     // Vehículo
@@ -359,6 +370,33 @@ export default function ReservationDetail() {
                 <Dato icono="schedule" etiqueta="DURACIÓN" valor={reserva.duracion} />
                 <Dato icono="place" etiqueta="LUGAR" valor={reserva.lugar} />
             </View>
+            </View>
+
+            <View style={s.tarjeta}>
+            <Text style={s.tituloTarjeta}>Resumen de precio</Text>
+
+            <View style={s.lineaPrecio}>
+                <Text style={s.lineaEtiqueta}>
+                Tarifa diaria ({reserva.duracion})
+                </Text>
+                <Text style={s.lineaValor}>
+                {reserva.tarifa} × {dias || 1}
+                </Text>
+            </View>
+
+            <View style={s.divisor} />
+
+            <View style={s.lineaPrecio}>
+                <Text style={s.totalEtiqueta}>
+                {claveEstado === "finalizada" ? "Total" : "Total estimado"}
+                </Text>
+                <Text style={s.totalValor}>{reserva.total}</Text>
+            </View>
+
+            <AppButton
+                title="Reservar otro vehículo"
+                onAction={() => router.navigate("/(client)/(tabs)/vehicle")}
+            />
             </View>
         </ScrollView>
         </SafeAreaView>
@@ -546,6 +584,36 @@ const s = StyleSheet.create({
   datoValor: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.bold,
+    color: colors.slate900,
+  },
+
+  // Resumen de precio
+  lineaPrecio: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing[3],
+  },
+  lineaEtiqueta: {
+    flexShrink: 1,
+    fontSize: fontSize.sm,
+    color: colors.mutedForeground,
+  },
+  lineaValor: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.slate900,
+  },
+  divisor: { height: 1, backgroundColor: colors.border },
+  totalEtiqueta: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
+    color: colors.slate900,
+  },
+  totalValor: {
+    flexShrink: 1,
+    fontSize: fontSize["2xl"],
+    fontWeight: fontWeight.extrabold,
     color: colors.slate900,
   },
 });
