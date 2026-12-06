@@ -226,25 +226,36 @@ export const getCurrentAccount = () => request("/auth/session", { method: "GET",
 export const updateAccount = (data) => request("/cuenta", { method: "PUT", isAuth: true, body: data });
 
 // Sube una foto de perfil (multipart, campo "archivo") → { url }.
+// Con XMLHttpRequest y no con fetch: en Expo SDK 58 el fetch global es
+// expo/fetch, que no admite archivos { uri, name, type } en FormData (falla
+// antes de enviar). XHR de React Native sí los lee del teléfono.
 export const uploadAvatar = async ({ uri, mimeType, fileName }) => {
   const token = await AsyncStorage.getItem("token");
   const tipo = mimeType || "image/jpeg";
   const form = new FormData();
   form.append("archivo", { uri, type: tipo, name: fileName || `avatar.${tipo.split("/")[1] || "jpg"}` });
-  let res;
-  try {
-    // Sin Content-Type: fetch pone el boundary del multipart.
-    res = await fetch(`${API_URL}/archivos/avatar`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
-  } catch {
-    throw new Error("No se pudo conectar con el servidor.");
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || `Error del servidor (${res.status})`);
-  return data;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}/archivos/avatar`);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.timeout = 60000;
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      if (xhr.status === 401) onUnauthorized?.();
+      const error = new Error(data?.error || `Error del servidor (${xhr.status})`);
+      error.status = xhr.status;
+      reject(error);
+    };
+    xhr.onerror = () => reject(new Error("No se pudo conectar con el servidor."));
+    xhr.ontimeout = () => reject(new Error("La subida tardó demasiado. Inténtalo de nuevo."));
+    // Sin Content-Type: XHR pone el boundary del multipart.
+    xhr.send(form);
+  });
 };
 
 // Borra del almacenamiento una foto de perfil anterior (solo propias).

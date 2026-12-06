@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useQueryClient } from "@tanstack/react-query";
 import { theme } from "../../constants/Theme";
@@ -52,10 +53,22 @@ export default function EditarPerfilAdmin() {
       mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],
-      // Comprimida: el API acepta fotos de hasta 2 MB.
-      quality: 0.6,
+      quality: 1,
     });
-    if (!resultado.canceled && resultado.assets?.[0]) setFoto(resultado.assets[0]);
+    if (resultado.canceled || !resultado.assets?.[0]) return;
+    // El API acepta fotos de hasta 2 MB y una foto del teléfono suele pasarse
+    // (el servidor corta la subida y la app solo ve "no se pudo conectar").
+    // Para un avatar basta 512 px en JPEG: queda en unos 50-150 KB.
+    try {
+      const reducida = await manipulateAsync(
+        resultado.assets[0].uri,
+        [{ resize: { width: 512, height: 512 } }],
+        { compress: 0.8, format: SaveFormat.JPEG },
+      );
+      setFoto({ uri: reducida.uri, mimeType: "image/jpeg", fileName: "avatar.jpg" });
+    } catch {
+      Alert.alert("No se pudo usar la foto", "Prueba con otra imagen.");
+    }
   };
 
   const opcionesFoto = () => {
