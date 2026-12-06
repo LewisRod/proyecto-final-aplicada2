@@ -3,12 +3,14 @@
 ## 1. Modulo de usuarios y perfil
 
 ### `GET /usuarios`
+**Query (opcional):**
+- `pagina`: número de página, por defecto 1.
+- `limite`: usuarios por página, por defecto 20 y máximo 100. Un valor no válido usa el por defecto.
+
 **Información que devuelve:**
-- ID
-- Nombre
-- Email
-- Teléfono
-- Fecha de registro
+- `usuarios`: lista ordenada por nombre, cada uno con ID, nombre, email, teléfono y fecha de registro.
+- `total`: usuarios asociados al administrador (todas las páginas).
+- `pagina` y `limite`: los valores aplicados.
 
 **Reglas:**
 - Solo ADMIN puede acceder.
@@ -26,14 +28,29 @@
 - Solo ADMIN puede acceder.
 - Cada administrador consulta únicamente los usuarios asociados a sus vehículos y reservas.
 
+### `GET /perfil`
+**Información que devuelve:**
+- ID, nombre, email, rol, teléfono, URL de la foto y fecha de registro.
+- `totalReservas` y `totalFavoritos` del cliente.
+
+**Reglas:**
+- Solo CLIENTE puede acceder.
+
 ### `PUT /perfil`
-**Body:**
+**Body** (al menos un campo):
 ```json
 {
   "nombre": "Fulanito",
-  "telefono": "8091234567"
+  "telefono": "+1 (809) 123-4567",
+  "avatarUrl": "https://.../avatars/{tu id}/foto.png"
 }
 ```
+
+**Reglas:**
+- Solo CLIENTE puede acceder. `rol` y `email` no se pueden cambiar.
+- `nombre`: de 2 a 100 caracteres.
+- `telefono`: de 7 a 15 dígitos, hasta 25 caracteres. Admite un `+` inicial, paréntesis alrededor de un grupo de dígitos y espacios o guiones entre grupos (`+1 (809) 555-0192`). `null` o un texto vacío borran el teléfono.
+- `avatarUrl`: solo una foto subida antes con `POST /archivos/avatar` por el mismo usuario. `null` quita la foto.
 
 ---
 

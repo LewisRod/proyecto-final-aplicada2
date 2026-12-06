@@ -1,18 +1,23 @@
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
     Image,
+    Linking,
+    Modal,
+    Pressable,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { useState } from "react";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar.jsx";
 import { theme } from "../../../constants/Theme";
 import AppButton from "../../../components/ui/AppButton";
+import AppDatePicker from "../../../components/ui/AppDatePicker.jsx";
 
 const { colors, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
 
@@ -35,7 +40,42 @@ export default function Home() {
     const { vehicles } = useVehicle();
     const router = useRouter();
 
-    const goToCatalog = () => router.push("/(client)/(tabs)/vehicle");
+    const [fechaInicio, setFechaInicio] = useState("2025-05-18");
+    const [fechaFinal, setFechaFinal] = useState("2025-05-22");
+    const [showDatePicker, setShowDatePicker] = useState(false);
+    const [activeDateField, setActiveDateField] = useState("fechaInicio");
+
+    const formatDate = (date) => {
+        if (!date) return "Seleccionar";
+        const [year, month, day] = date.split("-");
+        return new Date(Number(year), Number(month) - 1, Number(day))
+            .toLocaleDateString("es-DO", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+            });
+    };
+
+    const openDatePicker = (field) => {
+        setActiveDateField(field);
+        setShowDatePicker(true);
+    };
+
+    const changeDate = (date) => {
+        if (activeDateField === "fechaInicio") {
+            setFechaInicio(date);
+            if (fechaFinal && date > fechaFinal) setFechaFinal(date);
+        } else {
+            if (fechaInicio && date < fechaInicio) return;
+            setFechaFinal(date);
+        }
+    };
+
+    const goToCatalog = () =>
+        router.push({
+            pathname: "/(client)/(tabs)/vehicle",
+            params: { fechaInicio, fechaFinal },
+        });
 
     return (
         <SafeAreaView style={s.container} edges={["top", "left", "right"]}>
@@ -66,17 +106,17 @@ export default function Home() {
                             <View style={s.bookingRow}>
                                 <View style={s.bookingField}>
                                     <Text style={s.bookingLabel}>RECOGIDA</Text>
-                                    <View style={s.bookingInput}>
-                                        <Text style={s.bookingValue}>18 May 2025</Text>
+                                    <TouchableOpacity style={s.bookingInput} activeOpacity={0.7} onPress={() => openDatePicker("fechaInicio")}>
+                                        <Text style={s.bookingValue}>{formatDate(fechaInicio)}</Text>
                                         <MaterialIcons name="expand-more" size={16} color={colors.mutedForeground} />
-                                    </View>
+                                    </TouchableOpacity>
                                 </View>
                                 <View style={s.bookingField}>
                                     <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
-                                    <View style={s.bookingInput}>
-                                        <Text style={s.bookingValue}>22 May 2025</Text>
+                                    <TouchableOpacity style={s.bookingInput} activeOpacity={0.7} onPress={() => openDatePicker("fechaFinal")}>
+                                        <Text style={s.bookingValue}>{formatDate(fechaFinal)}</Text>
                                         <MaterialIcons name="expand-more" size={16} color={colors.mutedForeground} />
-                                    </View>
+                                    </TouchableOpacity>
                                 </View>
                             </View>
                             <TouchableOpacity style={s.bookingBtn} activeOpacity={0.85} onPress={goToCatalog}>
@@ -185,16 +225,51 @@ export default function Home() {
                         </View>
                     </View>
                     <View style={s.footerSocial}>
-                        <TouchableOpacity style={s.socialBtn}>
+                        <TouchableOpacity
+                            style={s.socialBtn}
+                            activeOpacity={0.7}
+                            onPress={() => Linking.openURL("https://wa.me/18093937191")}
+                        >
                             <MaterialIcons name="chat" size={16} color={colors.emerald400} />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={s.socialBtn}>
-                            <MaterialIcons name="share" size={16} color={colors.sky400} />
                         </TouchableOpacity>
                     </View>
                     <Text style={s.footerCopy}>© 2025 PickyRentCar. Todos los derechos reservados.</Text>
                 </View>
             </ScrollView>
+
+            <Modal
+                visible={showDatePicker}
+                transparent
+                animationType="fade"
+                statusBarTranslucent
+                onRequestClose={() => setShowDatePicker(false)}
+            >
+                <Pressable style={s.contentModal} onPress={() => setShowDatePicker(false)}>
+                    <Pressable style={s.modalCard} onPress={() => {}}>
+                        <View style={s.modalHeader}>
+                            <View>
+                                <Text style={s.modalSubtitle}>PLANIFICA TU VIAJE</Text>
+                                <Text style={s.modalTitle}>
+                                    {activeDateField === "fechaInicio" ? "Fecha de recogida" : "Fecha de devolución"}
+                                </Text>
+                                <Text style={s.modalDescription}>
+                                    Selecciona el día que deseas alquilar.
+                                </Text>
+                            </View>
+                            <TouchableOpacity style={s.closeButton} onPress={() => setShowDatePicker(false)}>
+                                <MaterialIcons name="close" size={20} color={colors.mutedForeground} />
+                            </TouchableOpacity>
+                        </View>
+                        <View style={s.calendarContainer}>
+                            <AppDatePicker
+                                value={activeDateField === "fechaInicio" ? fechaInicio : fechaFinal}
+                                minimumDate={activeDateField === "fechaFinal" ? fechaInicio : undefined}
+                                onChangeDate={changeDate}
+                            />
+                        </View>
+                    </Pressable>
+                </Pressable>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -583,5 +658,55 @@ const s = StyleSheet.create({
         paddingTop: spacing[4],
         borderTopWidth: 1,
         borderTopColor: colors.white10,
+    },
+    contentModal: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "rgba(0,0,0,0.6)",
+        padding: spacing[4],
+    },
+    modalCard: {
+        width: "100%",
+        maxWidth: 420,
+        backgroundColor: colors.card,
+        borderRadius: radius["3xl"],
+        padding: spacing[5],
+        gap: spacing[4],
+        ...shadows.xl,
+    },
+    modalHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: spacing[3],
+    },
+    modalSubtitle: {
+        fontSize: fontSize.xs,
+        fontWeight: fontWeight.bold,
+        color: colors.sky700,
+        letterSpacing: letterSpacing.wider,
+    },
+    modalTitle: {
+        fontSize: fontSize.lg,
+        fontWeight: fontWeight.bold,
+        color: colors.foreground,
+        marginTop: 2,
+    },
+    modalDescription: {
+        fontSize: fontSize.xs,
+        color: colors.mutedForeground,
+        marginTop: 2,
+    },
+    closeButton: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.secondary,
+    },
+    calendarContainer: {
+        width: "100%",
     },
 });

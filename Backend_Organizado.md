@@ -67,10 +67,10 @@ backend/
 
 | Método | Endpoint | Descripción | Acceso |
 |---|---|---|---|
-| GET | `/usuarios` | Listar usuarios | ADMIN |
+| GET | `/usuarios` | Listar usuarios (paginado: `?pagina`, `?limite`) | ADMIN |
 | GET | `/usuarios/:id` | Consultar un usuario específico | ADMIN |
-| GET | `/perfil` | Consultar mi perfil | CLIENTE |
-| PUT | `/perfil` | Actualizar mi perfil | CLIENTE |
+| GET | `/perfil` | Consultar mi perfil (incluye `totalReservas` y `totalFavoritos`) | CLIENTE |
+| PUT | `/perfil` | Actualizar mi perfil (nombre, teléfono, foto) | CLIENTE |
 
 
 

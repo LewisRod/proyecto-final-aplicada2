@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { getProfile, updateProfile } from "../../../services/api";
+import useAuth from "../../../context/AuthContext";
 import { theme } from "../../../constants/Theme";
 
 function getInitials(name = "") {
@@ -28,7 +29,9 @@ function getInitials(name = "") {
 
 export default function EditProfile() {
   const router = useRouter();
+  const { updateUser } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
 
@@ -36,6 +39,11 @@ export default function EditProfile() {
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(null);
+  // Valores guardados en el servidor, para saber si hay cambios sin guardar.
+  const [original, setOriginal] = useState({ nombre: "", telefono: "" });
+
+  // Subir reloadKey vuelve a cargar el perfil (botón "Reintentar").
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -43,13 +51,15 @@ export default function EditProfile() {
       try {
         const data = await getProfile();
         const u = data?.usuario || data;
-        if (!mounted || !u) return;
+        if (!u) throw new Error("No se pudo cargar tu perfil.");
+        if (!mounted) return;
         setNombre(u.nombre || "");
         setEmail(u.email || "");
         setTelefono(u.telefono || "");
         setAvatarUrl(u.avatarUrl || null);
+        setOriginal({ nombre: u.nombre || "", telefono: u.telefono || "" });
       } catch (err) {
-        console.error("Error cargando perfil:", err);
+        if (mounted) setLoadError(err?.message || "No se pudo cargar tu perfil.");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -57,7 +67,16 @@ export default function EditProfile() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(null);
+    setReloadKey((k) => k + 1);
+  };
+
+  const hasChanges =
+    nombre.trim() !== original.nombre || telefono.trim() !== original.telefono;
 
   const handleSave = () => {
     if (!nombre.trim()) {
@@ -71,10 +90,13 @@ export default function EditProfile() {
     setConfirmVisible(false);
     setSaving(true);
     try {
-      await updateProfile({
+      const data = await updateProfile({
         nombre: nombre.trim(),
-        telefono: telefono.trim(),
+        // Vacío borra el teléfono.
+        telefono: telefono.trim() || null,
       });
+      // Que el resto de la app (p. ej. el saludo de las pestañas) vea el nombre nuevo.
+      await updateUser({ nombre: data?.usuario?.nombre ?? nombre.trim() });
       router.back();
     } catch (err) {
       Alert.alert("Error", err?.message || "No se pudieron guardar los cambios.");
@@ -87,6 +109,20 @@ export default function EditProfile() {
     return (
       <SafeAreaView style={s.loadingContainer}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
+      </SafeAreaView>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <SafeAreaView style={s.loadingContainer}>
+        <Text style={s.errorText}>{loadError}</Text>
+        <TouchableOpacity style={s.retryBtn} onPress={retryLoad} activeOpacity={0.85}>
+          <Text style={s.retryBtnText}>Reintentar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7}>
+          <Text style={s.cancelText}>Volver</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -128,13 +164,13 @@ export default function EditProfile() {
             placeholder="Alejandro Vargas"
           />
           <Field
-            label="CORREO ELECTRoNICO"
+            label="CORREO ELECTRÓNICO"
             value={email}
             editable={false}
             style={s.inputDisabled}
           />
           <Field
-            label="TELeFONO MoVIL"
+            label="TELÉFONO MÓVIL"
             value={telefono}
             onChangeText={setTelefono}
             placeholder="+1 (809) 555-0192"
@@ -144,9 +180,9 @@ export default function EditProfile() {
 
         <View style={s.footer}>
           <TouchableOpacity
-            style={[s.saveBtn, saving && s.saveBtnDisabled]}
+            style={[s.saveBtn, (saving || !hasChanges) && s.saveBtnDisabled]}
             onPress={handleSave}
-            disabled={saving}
+            disabled={saving || !hasChanges}
             activeOpacity={0.85}
           >
             {saving ? (
@@ -214,7 +250,22 @@ const s = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
+    padding: 24,
+    gap: 14,
   },
+  errorText: {
+    fontSize: 14,
+    color: theme.colors.mutedForeground,
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  retryBtn: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: 9999,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+  },
+  retryBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
   header: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, createContext, useState, useContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
+import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { login, signup, getSession, googleLoginUrl, canjearCodigoGoogle, setUnauthorizedHandler } from "../services/api.js"
+import { login, signup, getSession, googleLoginUrl, canjearVerificadorGoogle, setUnauthorizedHandler } from "../services/api.js"
 import { router } from "expo-router";
 import { queryClient } from "./QueryContext";
 
@@ -147,32 +148,61 @@ export function AuthProvider({ children }){
         try {
             setIsGoogleLoading(true);
             setError(null);
-            // En Expo Go: exp://IP:8081/--/auth/google · en un build: pickyrentcar://auth/google
-            const redirect = Linking.createURL("auth/google");
-            const result = await WebBrowser.openAuthSessionAsync(googleLoginUrl(redirect), redirect);
-            if (result.type !== "success") return; // el usuario cerró el navegador
+            // Verificador secreto: solo la app lo conoce. Al navegador solo va
+            // su hash (reto); con el verificador la app recoge la sesión, así
+            // no dependemos de que el enlace de regreso abra la app (en Expo
+            // Go no es fiable).
+            const verificador = Array.from(Crypto.getRandomBytes(32), (b) =>
+                b.toString(16).padStart(2, "0")
+            ).join("");
+            const reto = (
+                await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verificador, {
+                    encoding: Crypto.CryptoEncoding.BASE64,
+                })
+            ).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-            const { queryParams } = Linking.parse(result.url);
-            if (queryParams?.error) {
-                setError(String(queryParams.error));
-                return;
+            const redirect = Linking.createURL("auth/google");
+            const result = await WebBrowser.openAuthSessionAsync(googleLoginUrl(reto, redirect), redirect);
+
+            // Si el enlace de regreso sí abrió la app, puede traer un error.
+            if (result.type === "success") {
+                const { queryParams } = Linking.parse(result.url);
+                if (queryParams?.error) {
+                    setError(String(queryParams.error));
+                    return;
+                }
             }
-            if (!queryParams?.codigo) {
-                setError("No se pudo iniciar sesión con Google.");
-                return;
+
+            // Recoger la sesión con el verificador (unos intentos, por si el
+            // API todavía está terminando con Google).
+            for (let intento = 0; intento < 4; intento++) {
+                const { status, data } = await canjearVerificadorGoogle(verificador);
+                if (status === 200 && data.token && data.usuario) {
+                    await saveToken(data.token, data.usuario);
+                    router.replace("/(client)/(tabs)/home");
+                    return;
+                }
+                if (status !== 404) {
+                    setError(data.error || "No se pudo iniciar sesión con Google.");
+                    return;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 1000));
             }
-            const data = await canjearCodigoGoogle(String(queryParams.codigo));
-            if (!data.token || !data.usuario) {
-                setError(data.error || "No se pudo iniciar sesión con Google.");
-                return;
-            }
-            await saveToken(data.token, data.usuario);
-            router.replace("/(client)/(tabs)/home");
+            // Sigue pendiente: el usuario cerró Google sin terminar. Sin error.
         } catch (error) {
             handleAuthError(error);
         } finally {
             setIsGoogleLoading(false);
         }
+    };
+
+    // Mezcla cambios (p. ej. el nombre tras editar el perfil) en el usuario de
+    // la sesión, en memoria y en AsyncStorage.
+    const updateUser = async (cambios) => {
+        if (!user) return;
+        const nuevo = { ...user, ...cambios };
+        setUser(nuevo);
+        await AsyncStorage.setItem("user", JSON.stringify(nuevo));
     };
 
     const closeSession = async (notice = null) => {
@@ -207,7 +237,7 @@ export function AuthProvider({ children }){
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, handleGoogle, logout, isCheckingSession, isLoading, isGoogleLoading, error, setError, isBlocked, sessionNotice
+                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, isCheckingSession, isLoading, isGoogleLoading, error, setError, isBlocked, sessionNotice
             }}
         >
             {children}
