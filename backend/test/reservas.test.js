@@ -54,6 +54,8 @@ beforeEach(() => {
   prisma.reserva.findMany = mock.fn(async () => []);
   prisma.reserva.create = mock.fn(async ({ data }) => ({ id: reservaId, ...data }));
   prisma.reserva.update = mock.fn(async ({ data }) => ({ ...reservaBase, ...data }));
+  prisma.reserva.updateMany = mock.fn(async () => ({ count: 0 }));
+  prisma.pago.updateMany = mock.fn(async () => ({ count: 0 }));
   prisma.pago.findFirst = mock.fn(async () => null);
   prisma.pago.findUnique = mock.fn(async () => null);
   prisma.pago.create = mock.fn(async ({ data }) => ({ id: pagoId, estado: "pendiente", ...data }));
@@ -289,7 +291,11 @@ test("rechazar un comprobante mantiene la reserva por pagar y permite reportar o
   const rechazo = await peticion(`/pagos/${pagoId}/rechazar`, { metodo: "PUT", token: tokenAdmin, body: { motivoRechazo: " Comprobante ilegible " } });
   assert.equal(rechazo.status, 200);
   assert.equal(rechazo.body.estado, "fallido");
-  assert.equal(prisma.reserva.update.mock.callCount(), 0);
+  // La reserva sigue por pagar, con 48 h nuevas para reportar otro pago.
+  assert.equal(prisma.reserva.update.mock.callCount(), 1);
+  const { data } = prisma.reserva.update.mock.calls[0].arguments[0];
+  assert.deepEqual(Object.keys(data), ["paymentDueAt"]);
+  assert.ok(data.paymentDueAt - Date.now() > 47 * 60 * 60 * 1000);
   prisma.reserva.findUnique = mock.fn(async () => ({ ...reservaBase, status: "pendiente_pago" }));
   assert.equal((await peticion("/pagos", { metodo: "POST", body: { reservationId: reservaId, metodoPago: "Efectivo" } })).status, 201);
 });
@@ -327,4 +333,110 @@ test("un cruce rechazado por PostgreSQL se informa como conflicto de disponibili
   const respuesta = await aceptar();
   assert.equal(respuesta.status, 409);
   assert.match(respuesta.body.error, /no está disponible/);
+});
+
+// ---------------------------------------------------------------------------
+// Cancelar, entregar, finalizar y vencimiento de 48 h.
+// ---------------------------------------------------------------------------
+const conEstado = (status, extra = {}) => {
+  prisma.reserva.findFirst = mock.fn(async () => ({ ...reservaBase, status, ...extra }));
+};
+const put = (ruta, token = tokenAdmin, body) => peticion(ruta, { metodo: "PUT", token, body });
+
+test("el admin cancela pendiente, por pagar o confirmada y anula los pagos en revisión", async () => {
+  for (const status of ["pendiente", "pendiente_pago", "confirmada"]) {
+    conEstado(status);
+    const r = await put(`/reservas/${reservaId}/cancelar`);
+    assert.equal(r.status, 200, status);
+    assert.equal(r.body.status, "cancelada");
+  }
+  const anulacion = prisma.pago.updateMany.mock.calls.at(-1).arguments[0];
+  assert.deepEqual(anulacion.where, { reservationId: reservaId, estado: "pendiente" });
+  assert.equal(anulacion.data.estado, "fallido");
+  // Solo reservas de sus vehículos.
+  assert.deepEqual(prisma.reserva.findFirst.mock.calls.at(-1).arguments[0].where.vehiculo, { createdById: adminId });
+});
+
+test("no se cancela una renta en curso, finalizada o ya cancelada", async () => {
+  for (const status of ["activa", "finalizada", "cancelada"]) {
+    conEstado(status);
+    assert.equal((await put(`/reservas/${reservaId}/cancelar`)).status, 409, status);
+  }
+  assert.equal(prisma.reserva.update.mock.callCount(), 0);
+});
+
+test("el cliente cancela la suya si no está pagada; nunca una ajena", async () => {
+  conEstado("pendiente_pago");
+  const r = await put(`/reservas/mis-reservas/${reservaId}/cancelar`, tokenCliente);
+  assert.equal(r.status, 200);
+  assert.deepEqual(prisma.reserva.findFirst.mock.calls[0].arguments[0].where, { id: reservaId, clientId: clienteId });
+
+  conEstado("confirmada");
+  const pagada = await put(`/reservas/mis-reservas/${reservaId}/cancelar`, tokenCliente);
+  assert.equal(pagada.status, 409);
+  assert.match(pagada.body.error, /contacta/);
+
+  prisma.reserva.findFirst = mock.fn(async () => null);
+  assert.equal((await put(`/reservas/mis-reservas/${reservaId}/cancelar`, tokenCliente)).status, 404);
+  // Las rutas del admin no son para clientes y viceversa.
+  assert.equal((await put(`/reservas/${reservaId}/cancelar`, tokenCliente)).status, 403);
+  assert.equal((await put(`/reservas/mis-reservas/${reservaId}/cancelar`, tokenAdmin)).status, 403);
+});
+
+test("entregar: confirmada → activa; finalizar: activa → finalizada; otros estados 409", async () => {
+  conEstado("confirmada");
+  assert.equal((await put(`/reservas/${reservaId}/entregar`)).body.status, "activa");
+  conEstado("activa");
+  assert.equal((await put(`/reservas/${reservaId}/finalizar`)).body.status, "finalizada");
+
+  for (const status of ["pendiente", "pendiente_pago", "activa", "cancelada"]) {
+    conEstado(status);
+    assert.equal((await put(`/reservas/${reservaId}/entregar`)).status, 409, `entregar ${status}`);
+  }
+  for (const status of ["pendiente", "confirmada", "finalizada"]) {
+    conEstado(status);
+    assert.equal((await put(`/reservas/${reservaId}/finalizar`)).status, 409, `finalizar ${status}`);
+  }
+  assert.equal((await put("/reservas/abc/entregar")).status, 400);
+  assert.equal((await put(`/reservas/${reservaId}/finalizar`, tokenCliente)).status, 403);
+});
+
+test("las reservas por pagar vencidas sin pago en revisión se cancelan antes de listar y de reservar", async () => {
+  await peticion("/reservas/mis-reservas");
+  await peticion("/reservas", { token: tokenAdmin });
+  await crear();
+  assert.equal(prisma.reserva.updateMany.mock.callCount(), 3);
+  const { where, data } = prisma.reserva.updateMany.mock.calls[0].arguments[0];
+  assert.equal(where.status, "pendiente_pago");
+  assert.ok(where.paymentDueAt.lt <= new Date());
+  assert.deepEqual(where.pagos, { none: { estado: "pendiente" } });
+  assert.deepEqual(data, { status: "cancelada" });
+  // Se ejecuta fuera de la transacción: un 409 posterior no lo revierte.
+  assert.equal(prisma.$transaction.mock.callCount(), 1);
+});
+
+test("no se reporta un pago si el plazo de 48 h ya venció", async () => {
+  prisma.reserva.findUnique = mock.fn(async () => ({
+    ...reservaBase, status: "pendiente_pago", paymentDueAt: new Date(Date.now() - 1000),
+  }));
+  const r = await peticion("/pagos", { metodo: "POST", body: { reservationId: reservaId, metodoPago: "Efectivo" } });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /venció/);
+});
+
+test("valida referencia, notas y que el comprobante sea del cliente y de esa reserva", async () => {
+  prisma.reserva.findUnique = mock.fn(async () => ({ ...reservaBase, status: "pendiente_pago" }));
+  const pagar = (extra) => peticion("/pagos", {
+    metodo: "POST",
+    body: { reservationId: reservaId, metodoPago: "Transferencia", ...extra },
+  });
+  assert.equal((await pagar({ referencia: { a: 1 } })).status, 400);
+  assert.equal((await pagar({ notas: "x".repeat(1001) })).status, 400);
+  assert.equal((await pagar({ comprobantePath: `${otroId}/${reservaId}/a.png` })).status, 400);
+  assert.equal((await pagar({ comprobantePath: `${clienteId}/${reservaId}/../../x.png` })).status, 400);
+  assert.equal(prisma.pago.create.mock.callCount(), 0);
+
+  const ok = await pagar({ referencia: " 123 ", comprobantePath: `${clienteId}/${reservaId}/a.png` });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.referencia, "123");
 });
