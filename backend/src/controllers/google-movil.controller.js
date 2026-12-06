@@ -37,10 +37,40 @@ function limpiarVencidos() {
   }
 }
 
+const escaparHtml = (valor) =>
+  String(valor).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/**
+ * Vuelve a la app. No usa un 302: Chrome en Android bloquea saltar a un
+ * esquema de app (pickyrentcar://, exp://) desde una redirección del servidor
+ * si ya no cuenta como toque del usuario, y la pestaña se queda cargando.
+ * Por eso responde una página que intenta abrir la app sola y además muestra
+ * un botón (con el toque, Chrome siempre deja abrir la app).
+ */
 function volverALaApp(res, redirect, params) {
   const url = new URL(redirect);
   for (const [clave, valor] of Object.entries(params)) url.searchParams.set(clave, valor);
-  res.redirect(302, url.toString());
+  const destino = url.toString();
+  const titulo = params.error ? "No se pudo iniciar sesión" : "¡Listo!";
+  const texto = params.error ? escaparHtml(params.error) : "Ya puedes volver a la app.";
+  // JSON.stringify + escapar "<" evita cerrar el <script> desde el destino.
+  const destinoJs = JSON.stringify(destino).replace(/</g, "\\u003c");
+
+  res
+    .status(200)
+    .set("Cache-Control", "no-store")
+    .type("html")
+    .send(`<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PickyRentCar</title></head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
+  <main style="max-width:360px;margin:24px;padding:32px 24px;background:#fff;border-radius:16px;text-align:center">
+    <h1 style="font-size:20px;margin:0 0 8px">${titulo}</h1>
+    <p style="margin:0 0 24px;color:#52525b">${texto}</p>
+    <a id="volver" href="${escaparHtml(destino)}" style="display:block;background:#18181b;color:#fff;text-decoration:none;padding:14px 20px;border-radius:12px;font-weight:bold">Abrir PickyRentCar</a>
+  </main>
+  <script>window.location.replace(${destinoJs});</script>
+</body></html>`);
 }
 
 function paginaError(res, status, mensaje) {
