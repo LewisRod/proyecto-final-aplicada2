@@ -1,9 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 const API_URL = process.env.EXPO_PUBLIC_URL_API;
 
+// Lo registra AuthContext: se llama cuando el servidor rechaza el token de una
+// petición autenticada (vencido o usuario borrado) para cerrar la sesión.
+let onUnauthorized = null;
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
 export const request = async (path, option = {}) => {
   const { method = "GET", isAuth = true, body } = option;
-  console.log(API_URL);
   let headers = {
     "Content-Type": "application/json",
   };
@@ -15,25 +21,33 @@ export const request = async (path, option = {}) => {
     }
   }
 
+  let res;
   try {
-    const res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${API_URL}${path}`, {
       headers,
       method,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      throw new Error(data?.error || `Error del servidor (${res.status})`);
-    }
-    return data;
   } catch (error) {
-    if (error instanceof TypeError) {
-      throw new Error("No se pudo conectar con el servidor.");
+    throw new Error("No se pudo conectar con el servidor.");
+  }
+
+  // Un proxy o un error del servidor pueden responder sin JSON.
+  const data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    if (res.status === 401 && isAuth) onUnauthorized?.();
+
+    const error = new Error(data?.error || `Error del servidor (${res.status})`);
+    error.status = res.status;
+    if (res.status === 429) {
+      // Segundos que faltan para poder reintentar (cabecera Retry-After).
+      const espera = Number(res.headers.get("Retry-After"));
+      error.retryAfter = Number.isFinite(espera) && espera > 0 ? espera : 60;
     }
     throw error;
   }
+  return data;
 };
 
 //Authentication

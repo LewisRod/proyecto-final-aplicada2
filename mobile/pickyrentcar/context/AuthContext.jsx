@@ -1,7 +1,7 @@
-import React, { useEffect, createContext, useState, useContext } from "react";
+import React, { useEffect, useRef, createContext, useState, useContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
-import {login, signup} from "../services/api.js"
+import { login, signup, setUnauthorizedHandler } from "../services/api.js"
 import { router } from "expo-router";
 
 export const AuthContext = createContext();
@@ -12,6 +12,28 @@ export function AuthProvider({ children }){
     const [error, setError] = useState(null);
     const [token, setToken] = useState(null);
     const [isCheckingSession, setIsCheckingSession] = useState(true);
+    // Instante hasta el que el servidor nos bloqueó por demasiados intentos (429).
+    const [blockedUntil, setBlockedUntil] = useState(null);
+    const sessionActive = useRef(false);
+
+    const isBlocked = blockedUntil !== null;
+
+    useEffect(() => {
+        if (blockedUntil === null) return;
+        const timer = setTimeout(
+            () => setBlockedUntil(null),
+            Math.max(0, blockedUntil - Date.now()),
+        );
+        return () => clearTimeout(timer);
+    }, [blockedUntil]);
+
+    // Guarda el mensaje y, si es un 429, bloquea los botones hasta que pase la espera.
+    const handleAuthError = (error) => {
+        setError(error.message);
+        if (error.status === 429 && error.retryAfter) {
+            setBlockedUntil(Date.now() + error.retryAfter * 1000);
+        }
+    };
 
     const verifyToken = async () => {
         try {
@@ -23,13 +45,13 @@ export function AuthProvider({ children }){
                 return;
             const decodeToken = jwtDecode(token);
             if (!decodeToken.exp || decodeToken.exp * 1000 < Date.now()) {
-                await AsyncStorage.removeItem("token");
+                await AsyncStorage.multiRemove(["token", "user"]);
                 return;
             }
             setToken(token);
             setUser(JSON.parse(user));
         } catch (error) {
-            await AsyncStorage.removeItem("token");
+            await AsyncStorage.multiRemove(["token", "user"]);
             setToken(null);
             setUser(null);
             setError(error.message);
@@ -67,7 +89,7 @@ export function AuthProvider({ children }){
             await saveToken(data.token, data.usuario);
             router.push("/(client)/(tabs)/home");
         } catch (error) {
-            setError(error.message);
+            handleAuthError(error);
         } finally {
             setIsLoading(false);
         }
@@ -85,7 +107,7 @@ export function AuthProvider({ children }){
             await saveToken(data.token, data.usuario);
             router.push("/(client)/(tabs)/home");
         } catch (error) {
-            setError(error.message);
+            handleAuthError(error);
         } finally {
             setIsLoading(false);
         }
@@ -93,8 +115,8 @@ export function AuthProvider({ children }){
 
     const logout = async () => {
         try {
-            await AsyncStorage.removeItem("token");
-            await AsyncStorage.removeItem("user");
+            sessionActive.current = false;
+            await AsyncStorage.multiRemove(["token", "user"]);
             setToken(null);
             setUser(null);
             router.replace("/(auth)/login");
@@ -103,10 +125,22 @@ export function AuthProvider({ children }){
         }
     };
 
+    // El servidor rechazó el token (vencido o cuenta borrada): cerrar sesión.
+    useEffect(() => {
+        sessionActive.current = Boolean(token);
+    }, [token]);
+
+    useEffect(() => {
+        setUnauthorizedHandler(() => {
+            if (sessionActive.current) logout();
+        });
+        return () => setUnauthorizedHandler(null);
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, logout, isCheckingSession, isLoading, error, setError
+                token, user, handleSignup, handleLogin, logout, isCheckingSession, isLoading, error, setError, isBlocked
             }}
         >
             {children}

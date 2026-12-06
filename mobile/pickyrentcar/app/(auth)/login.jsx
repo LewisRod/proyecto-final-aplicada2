@@ -27,7 +27,7 @@ const {
 
 export default function Login() {
   const router = useRouter();
-  const { handleLogin, isLoading, error, setError } = useAuth();
+  const { handleLogin, isLoading, isBlocked, error, setError } = useAuth();
   const [form, setForm] = useState({ email: "", password: "" });
   const [formError, setFormError] = useState(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -100,6 +100,7 @@ export default function Login() {
           <AppButton
             title="Iniciar sesión"
             isLoading={isLoading}
+            disabled={isBlocked}
             onAction={() => handleLogin(form)}
           />
 

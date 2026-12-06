@@ -30,7 +30,7 @@ const {
 
 export default function Signup() {
   const router = useRouter();
-  const { handleSignup, isLoading, error, setError } = useAuth();
+  const { handleSignup, isLoading, isBlocked, error, setError } = useAuth();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [form, setForm] = useState({ nombre: "", email: "", password: "" });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -132,6 +132,7 @@ export default function Signup() {
           <AppButton
             title="Crear cuenta"
             isLoading={isLoading}
+            disabled={isBlocked}
             onAction={() => handleSignup(form)}
           />
 
