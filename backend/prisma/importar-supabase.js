@@ -9,9 +9,12 @@
 //   lo nuevo y actualiza lo existente.
 //
 // Decisiones (ver docs/MIGRACION-SUPABASE.md):
-// - Usuarios sin contraseña (entraban con Google): se importan con una
-//   contraseña aleatoria que nadie conoce → no pueden iniciar sesión hasta
-//   que se les asigne una.
+// - Usuarios que entraban con Google: se importa su id de Google (googleId,
+//   de auth.identities) y quedan SIN contraseña (password = null). Entran con
+//   "Iniciar sesión con Google" (POST /auth/google) y pueden crear una
+//   contraseña después (PUT /auth/password).
+// - Usuarios sin contraseña ni Google (caso raro): contraseña aleatoria que
+//   nadie conoce → no pueden entrar hasta que se les asigne una.
 // - Reservas: se aplican las reglas del sistema para que no queden cruces
 //   (la base nueva prohíbe el doble alquiler):
 //     · pendiente_pago con fecha de fin ya pasada o plazo de pago vencido → cancelada
@@ -70,6 +73,9 @@ async function main() {
   const usuarios = await read(`
     select u.id, lower(u.email) as email, u.encrypted_password, u.created_at,
            u.raw_user_meta_data->>'full_name' as meta_name,
+           (select i.provider_id from auth.identities i
+             where i.user_id = u.id and i.provider = 'google'
+             order by i.created_at limit 1) as google_id,
            p.full_name, p.role, p.phone, p.avatar_url,
            p.banco, p.tipo_cuenta, p.numero_cuenta, p.titular_cuenta, p.updated_at
     from auth.users u
@@ -79,11 +85,13 @@ async function main() {
 
   const userIds = new Set(usuarios.map((u) => u.id));
   let sinPassword = 0;
+  let conGoogle = 0;
 
   const usuariosData = await Promise.all(
     usuarios.map(async (u) => {
-      let password = u.encrypted_password;
-      if (!password) {
+      let password = u.encrypted_password || null;
+      if (u.google_id) conGoogle++;
+      if (!password && !u.google_id) {
         sinPassword++;
         // Hash de una clave aleatoria: nadie puede iniciar sesión con ella.
         password = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
@@ -93,6 +101,7 @@ async function main() {
         nombre: u.full_name || u.meta_name || u.email.split("@")[0],
         email: u.email,
         password,
+        googleId: u.google_id ?? null,
         rol: u.role === "admin" ? "admin" : "cliente",
         telefono: u.phone ?? null,
         avatarUrl: u.avatar_url ?? null,
@@ -206,7 +215,7 @@ async function main() {
 
   await supabase.end();
 
-  console.log(`Origen Supabase: ${usuarios.length} usuarios (${sinPassword} sin contraseña), ` +
+  console.log(`Origen Supabase: ${usuarios.length} usuarios (${conGoogle} con Google, ${sinPassword} sin forma de entrar), ` +
     `${vehiculos.length} vehículos, ${reservas.length} reservas, ${pagos.length} pagos, ${favoritos.length} favoritos`);
   console.log(`\nCambios de estado en reservas (${report.cambiosDeEstado.length}):`);
   for (const line of report.cambiosDeEstado) console.log(`  · ${line}`);

@@ -78,7 +78,10 @@ model Usuario {
   nombre    String
   email     String  @unique
   /// Hash bcrypt (bcryptjs). Nunca la contraseña en texto plano.
-  password  String
+  /// null = la cuenta solo entra con Google (aún no creó contraseña).
+  password  String?
+  /// "sub" de Google: identifica la cuenta de Google vinculada.
+  googleId  String? @unique @map("google_id")
   rol       Rol     @default(cliente)
   telefono  String? @map("phone")
   avatarUrl String? @map("avatar_url")
@@ -97,8 +100,8 @@ model Usuario {
   pagosCreados Pago[]
   favoritos    Favorito[]
 
-  solicitudesAdmin     SolicitudAdmin[] @relation("SolicitudDe")
-  solicitudesRevisadas SolicitudAdmin[] @relation("SolicitudRevisadaPor")
+  solicitudesAdmin     SolicitudAdmin[]    @relation("SolicitudDe")
+  solicitudesRevisadas SolicitudAdmin[]    @relation("SolicitudRevisadaPor")
 
   @@map("usuarios")
 }

@@ -1,5 +1,10 @@
 import { Router } from "express";
 
+import {
+  guardarPassword,
+  loginGoogle,
+  vincularGoogle,
+} from "../controllers/auth-google.controller.js";
 import { getSession, login, registrar } from "../controllers/auth.controller.js";
 import {
   requerirPassword,
@@ -20,5 +25,10 @@ router.post(
 );
 router.post("/login", validarEmail, requerirPassword, login);
 router.get("/session", verificarToken, getSession);
+
+// Google (ID token) y contraseña para cuentas que entraban solo con Google.
+router.post("/google", loginGoogle);
+router.post("/google/vincular", verificarToken, vincularGoogle);
+router.put("/password", verificarToken, guardarPassword);
 
 export default router;
