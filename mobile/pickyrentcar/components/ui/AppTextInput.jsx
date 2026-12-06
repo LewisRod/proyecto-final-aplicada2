@@ -9,7 +9,7 @@ import {
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { theme } from "../../constants/Theme.js";
 
-const { colors, fontFamily, fontSize, fontWeight, radius, spacing } = theme;
+const { colors, fontFamily, fontSize, fontWeight, radius, spacing, status } = theme;
 
 export default function TextInputComponent({
   label,
@@ -23,6 +23,7 @@ export default function TextInputComponent({
   secureTextEntry = false,
   keyboardType = "default",
   autoCapitalize = "sentences",
+  error = null,
 }) {
   const [showPassword, setShowPassword] = useState(false);
 
@@ -39,7 +40,7 @@ export default function TextInputComponent({
         </View>
       ) : null}
 
-      <View style={s.inputContainer}>
+      <View style={[s.inputContainer, error && s.inputContainerError]}>
         {leftIcon && (
           <MaterialIcons
             name={leftIcon}
@@ -80,6 +81,8 @@ export default function TextInputComponent({
           )
         )}
       </View>
+
+      {error ? <Text style={s.errorText}>{error}</Text> : null}
     </View>
   );
 }
@@ -108,6 +111,18 @@ const s = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.full,
     paddingHorizontal: spacing[4],
+  },
+
+  inputContainerError: {
+    borderColor: status.cancelada.text,
+  },
+
+  errorText: {
+    fontFamily: fontFamily.sans,
+    fontSize: fontSize.xs,
+    color: status.cancelada.text,
+    marginTop: spacing[1],
+    marginLeft: spacing[2],
   },
 
   leftIcon: {

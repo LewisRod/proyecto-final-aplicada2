@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
-    "test:unit": "node --experimental-test-module-mocks --test test/reservas.test.js test/auth-google.test.js test/recuperacion.test.js test/google-movil.test.js test/catalogo.test.js test/cuenta.test.js",
+    "test:unit": "node --experimental-test-module-mocks --test test/reservas.test.js test/auth-google.test.js test/recuperacion.test.js test/google-movil.test.js test/rate-limit.test.js test/auth-token.test.js test/catalogo.test.js test/cuenta.test.js",
     "start": "node src/index.js",
     "build": "prisma generate",
     "dev": "nodemon src/index.js"
@@ -22,6 +22,7 @@
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
     "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",

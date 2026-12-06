@@ -4,7 +4,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 
 // Se simula Prisma; rutas, JWT y validaciones son las reales.
-const prisma = { vehiculo: {}, reserva: {} };
+const prisma = { usuario: {}, vehiculo: {}, reserva: {} };
 mock.module(new URL("../src/db.js", import.meta.url).href, { exports: { default: prisma } });
 const { default: catalogoRoutes } = await import("../src/routes/catalogo.routes.js");
 
@@ -28,6 +28,8 @@ before(() => {
 after(() => server.close());
 
 beforeEach(() => {
+  // verificarToken lee el rol actual y si la contraseña cambió después del token.
+  prisma.usuario.findUnique = mock.fn(async () => ({ rol: "cliente", passwordChangedAt: null }));
   prisma.vehiculo.findMany = mock.fn(async () => []);
   prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, dailyPrice: "100" }));
   prisma.reserva.findFirst = mock.fn(async () => null);

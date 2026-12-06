@@ -110,7 +110,7 @@ export const restablecerPassword = async (req, res) => {
       where: { tokenHash: hashToken(token) },
       select: { usuarioId: true },
     });
-    await tx.usuario.update({ where: { id: registro.usuarioId }, data: { password: hash } });
+    await tx.usuario.update({ where: { id: registro.usuarioId }, data: { password: hash, passwordChangedAt: ahora } });
     // Cualquier otro enlace pendiente de esa cuenta deja de servir.
     await tx.tokenRecuperacion.deleteMany({
       where: { usuarioId: registro.usuarioId, usadoAt: null },
