@@ -150,6 +150,15 @@ export function AuthProvider({ children }){
         }
     };
 
+    // Mezcla cambios (p. ej. el nombre tras editar el perfil) en el usuario de
+    // la sesión, en memoria y en AsyncStorage.
+    const updateUser = async (cambios) => {
+        if (!user) return;
+        const nuevo = { ...user, ...cambios };
+        setUser(nuevo);
+        await AsyncStorage.setItem("user", JSON.stringify(nuevo));
+    };
+
     const logout = async () => {
         try {
             await AsyncStorage.removeItem("token");
@@ -165,7 +174,7 @@ export function AuthProvider({ children }){
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, handleGoogle, logout, isCheckingSession, isLoading, isGoogleLoading, error, setError
+                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, isCheckingSession, isLoading, isGoogleLoading, error, setError
             }}
         >
             {children}

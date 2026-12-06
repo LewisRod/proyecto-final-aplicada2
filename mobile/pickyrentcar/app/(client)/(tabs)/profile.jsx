@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import useAuth from "../../../context/AuthContext";
-import { getBookings, getProfile, getVehicles } from "../../../services/api";
+import { getProfile } from "../../../services/api";
 import { theme } from "../../../constants/Theme";
 
 function getInitials(name = "") {
@@ -41,47 +41,30 @@ export default function Profile() {
   const { user, logout } = useAuth();
 
   const [profile, setProfile] = useState(null);
-  const [bookingsCount, setBookingsCount] = useState(0);
-  const [favoritesCount, setFavoritesCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const [profileRes, bookingsRes, favRes] = await Promise.allSettled([
-        getProfile(),
-        getBookings(),
-        getVehicles({ favoritos: true }),
-      ]);
-
-      if (profileRes.status === "fulfilled") {
-        setProfile(profileRes.value?.usuario || profileRes.value || null);
-      } else if (user) {
-        setProfile(user);
-      }
-
-      if (bookingsRes.status === "fulfilled") {
-        const list = bookingsRes.value?.reservas || bookingsRes.value || [];
-        setBookingsCount(Array.isArray(list) ? list.length : 0);
-      }
-
-      if (favRes.status === "fulfilled") {
-        const list = favRes.value?.vehiculos || favRes.value || [];
-        setFavoritesCount(Array.isArray(list) ? list.length : 0);
-      }
+      const data = await getProfile();
+      setProfile(data?.usuario || data || null);
+      setLoadError(null);
     } catch (err) {
-      console.error("Error cargando perfil:", err);
-      if (user) setProfile(user);
+      setLoadError(err?.message || "No se pudo cargar tu perfil.");
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadData();
     }, [loadData])
   );
+
+  const bookingsCount = profile?.totalReservas ?? 0;
+  const favoritesCount = profile?.totalFavoritos ?? 0;
 
   if (loading && !profile) {
     return (
@@ -91,9 +74,27 @@ export default function Profile() {
     );
   }
 
+  if (!profile) {
+    return (
+      <SafeAreaView style={s.loadingContainer}>
+        <Text style={s.errorText}>{loadError || "No se pudo cargar tu perfil."}</Text>
+        <TouchableOpacity
+          style={s.retryBtn}
+          onPress={() => {
+            setLoading(true);
+            loadData();
+          }}
+          activeOpacity={0.85}
+        >
+          <Text style={s.retryBtnText}>Reintentar</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   const displayName = profile?.nombre || user?.nombre || "Usuario";
   const displayEmail = profile?.email || user?.email || "";
-  const displayPhone = profile?.telefono || "Sin telefono registrado";
+  const displayPhone = profile?.telefono || "Sin teléfono registrado";
   const createdAtText = formatDate(profile?.createdAt);
 
   return (
@@ -107,7 +108,7 @@ export default function Profile() {
           <View style={s.headerTextWrap}>
             <Text style={s.title}>Mi perfil</Text>
             <Text style={s.subtitle}>
-              Manten actualizados tus datos personales y tu cuenta.
+              Mantén actualizados tus datos personales y tu cuenta.
             </Text>
           </View>
           <TouchableOpacity
@@ -153,17 +154,17 @@ export default function Profile() {
           </View>
         </View>
         <View style={s.card}>
-          <Text style={s.sectionTitle}>Informacion personal</Text>
+          <Text style={s.sectionTitle}>Información personal</Text>
 
           <InfoRow icon="person-outline" label="Nombre completo" value={displayName} />
           <InfoRow
             icon="mail-outline"
-            label="Correo electronico"
+            label="Correo electrónico"
             value={displayEmail || "—"}
           />
           <InfoRow
             icon="call-outline"
-            label="Telefono movil"
+            label="Teléfono móvil"
             value={displayPhone}
             isLast
           />
@@ -194,7 +195,7 @@ export default function Profile() {
           activeOpacity={0.85}
         >
           <Ionicons name="log-out-outline" size={18} color="#DC2626" />
-          <Text style={s.logoutText}>Cerrar sesion</Text>
+          <Text style={s.logoutText}>Cerrar sesión</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -206,9 +207,9 @@ export default function Profile() {
       >
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
-            <Text style={s.modalTitle}>Cerrar sesion</Text>
+            <Text style={s.modalTitle}>Cerrar sesión</Text>
             <Text style={s.modalDesc}>
-              ¿Seguro que deseas cerrar sesion en tu cuenta?
+              ¿Seguro que deseas cerrar sesión en tu cuenta?
             </Text>
             <View style={s.modalActions}>
               <TouchableOpacity
@@ -226,7 +227,7 @@ export default function Profile() {
                 }}
                 activeOpacity={0.85}
               >
-                <Text style={s.modalConfirmText}>Cerrar sesion</Text>
+                <Text style={s.modalConfirmText}>Cerrar sesión</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -279,7 +280,22 @@ const s = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#F1F5F9",
+    padding: 24,
+    gap: 14,
   },
+  errorText: {
+    fontSize: 14,
+    color: theme.colors.mutedForeground,
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  retryBtn: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: 9999,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+  },
+  retryBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 32, gap: 14 },
   headerRow: {
