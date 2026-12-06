@@ -1,6 +1,8 @@
 import jwt from "jsonwebtoken";
 import { Rol } from "@prisma/client";
 
+import prisma from "../db.js";
+
 export const MAX_NOMBRE = 100;
 const MAX_EMAIL = 100;
 const MAX_PASSWORD_BYTES = 72;
@@ -27,14 +29,34 @@ export const verificarToken = (req, res, next) => {
   }
 };
 
-export const soloAdmin = (req, res, next) => {
-  if (req.usuario?.rol !== Rol.admin) {
-    return res.status(403).json({
-      error: "Acceso denegado: requieres rol de administrador",
-    });
+/**
+ * Rol actual leído de la base, no del token: así un rol que el superadmin
+ * concede o quita vale al instante, sin esperar a que el token venza.
+ * Deja el valor en req.usuario.rol.
+ */
+const exigirRolActual = (rol, mensaje) => async (req, res, next) => {
+  const usuario = req.usuario?.id
+    ? await prisma.usuario.findUnique({ where: { id: req.usuario.id }, select: { rol: true } })
+    : null;
+  if (!usuario) {
+    return res.status(401).json({ error: "El usuario ya no existe" });
+  }
+  req.usuario.rol = usuario.rol;
+  if (usuario.rol !== rol) {
+    return res.status(403).json({ error: mensaje });
   }
   next();
 };
+
+export const soloAdmin = exigirRolActual(
+  Rol.admin,
+  "Acceso denegado: requieres rol de administrador",
+);
+
+export const soloSuperadmin = exigirRolActual(
+  Rol.superadmin,
+  "Acceso denegado: requieres rol de super administrador",
+);
 
 export const soloCliente = (req, res, next) => {
   if (req.usuario?.rol !== Rol.cliente) {

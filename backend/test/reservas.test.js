@@ -44,7 +44,10 @@ before(() => {
 });
 
 beforeEach(() => {
-  prisma.usuario.findUnique = mock.fn(async () => cliente);
+  // soloAdmin lee el rol actual de la base: responder según el id del token.
+  prisma.usuario.findUnique = mock.fn(async ({ where }) =>
+    where.id === adminId ? { id: adminId, rol: "admin" } : cliente,
+  );
   prisma.vehiculo.findUnique = mock.fn(async () => vehiculo);
   prisma.reserva.findFirst = mock.fn(async () => null);
   prisma.reserva.findUnique = mock.fn(async () => null);
