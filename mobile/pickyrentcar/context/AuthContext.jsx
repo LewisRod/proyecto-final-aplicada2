@@ -161,17 +161,9 @@ export function AuthProvider({ children }){
                 })
             ).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-            const redirect = Linking.createURL("auth/google");
-            const result = await WebBrowser.openAuthSessionAsync(googleLoginUrl(reto, redirect), redirect);
-
-            // Si el enlace de regreso sí abrió la app, puede traer un error.
-            if (result.type === "success") {
-                const { queryParams } = Linking.parse(result.url);
-                if (queryParams?.error) {
-                    setError(String(queryParams.error));
-                    return;
-                }
-            }
+            // Se espera a que el usuario cierre la pestaña de Google (en
+            // Android, cuando la app vuelve a primer plano).
+            await WebBrowser.openAuthSessionAsync(googleLoginUrl(reto), Linking.createURL("auth/google"));
 
             // Recoger la sesión con el verificador (unos intentos, por si el
             // API todavía está terminando con Google).

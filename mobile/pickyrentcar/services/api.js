@@ -80,8 +80,11 @@ export const signup = (form) => {
 
 // Google por navegador: la app abre esta URL; el API la lleva a Google y al
 // terminar vuelve a `redirect` con ?codigo=... (o ?error=...).
-export const googleLoginUrl = (reto, redirect) =>
-  `${API_URL}/auth/google/movil?reto=${encodeURIComponent(reto)}&redirect=${encodeURIComponent(redirect)}`;
+// Solo se envía el reto (hash del verificador): sin dirección de regreso,
+// porque en Expo Go el enlace a la app no funciona y el intento de abrirlo
+// cortaba el flujo. Al cerrar la pestaña, la app recoge la sesión.
+export const googleLoginUrl = (reto) =>
+  `${API_URL}/auth/google/movil?reto=${encodeURIComponent(reto)}`;
 
 // Recoge la sesión de Google con el verificador secreto de la app.
 // Devuelve { status, data }: 200 = sesión, 404 = todavía no termina en Google,
