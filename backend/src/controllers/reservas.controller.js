@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 import { Prisma } from "@prisma/client";
 import prisma from "../db.js";
 import { ejecutarTransaccion, errorPeticion } from "../utils/transacciones.js";
@@ -97,18 +99,21 @@ const verificarDisponibilidad = async (tx, vehicleId, inicio, fin, excluirId) =>
   }
 };
 
-const generarNumero = async (tx) => {
-  const prefijo = `PKR-${new Date().getUTCFullYear()}-`;
-  const numeros = await tx.reserva.findMany({
-    where: { numero: { startsWith: prefijo } },
-    select: { numero: true },
-  });
-  // Usar el mayor correlativo conserva la secuencia aunque haya huecos o importaciones.
-  const ultimo = numeros.reduce((mayor, reserva) => {
-    const sufijo = reserva.numero.slice(prefijo.length);
-    return /^\d+$/.test(sufijo) ? Math.max(mayor, Number(sufijo)) : mayor;
-  }, 0);
-  return `${prefijo}${String(ultimo + 1).padStart(4, "0")}`;
+// Sin caracteres que se confunden al leerlos o dictarlos (0/O, 1/I/L).
+const ALFABETO_NUMERO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const LARGO_NUMERO = 6;
+
+/**
+ * Código de reserva aleatorio, p. ej. PKR-7K3QX9 (31^6 ≈ 887 millones de
+ * combinaciones). No revela cuántas reservas hay. Si coincide con uno existente,
+ * el índice único lo rechaza y ejecutarTransaccion reintenta con otro.
+ */
+export const generarNumero = () => {
+  let codigo = "";
+  for (let i = 0; i < LARGO_NUMERO; i++) {
+    codigo += ALFABETO_NUMERO[crypto.randomInt(ALFABETO_NUMERO.length)];
+  }
+  return `PKR-${codigo}`;
 };
 
 export const crearReserva = async (req, res) => {
@@ -141,7 +146,7 @@ export const crearReserva = async (req, res) => {
     if (!cliente) throw errorPeticion(401, "El usuario ya no existe");
     if (cliente.rol !== "cliente") throw errorPeticion(403, "Solo los clientes pueden reservar");
 
-    const vehiculo = await tx.vehiculo.findUnique({ where: { id: vehiculoId } });
+    const vehiculo = await tx.vehiculo.findFirst({ where: { id: vehiculoId, deletedAt: null } });
     if (!vehiculo) throw errorPeticion(404, "Vehículo no encontrado");
     if (vehiculo.status !== "available" || !vehiculo.createdById) {
       throw errorPeticion(409, "El vehículo no está habilitado para alquiler");
@@ -158,7 +163,7 @@ export const crearReserva = async (req, res) => {
 
     return tx.reserva.create({
       data: {
-        numero: await generarNumero(tx),
+        numero: generarNumero(),
         vehicleId: vehiculoId,
         clientId: cliente.id,
         clientName: cliente.nombre,
