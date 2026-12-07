@@ -1,39 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useQuery } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import AppButton from "../../../components/ui/AppButton";
 import { theme } from "../../../constants/Theme";
 import useAuth from "../../../context/AuthContext";
 import { Card, Fila, confirmar } from "../../../components/admin/AdminUI";
-import { getCurrentAccount } from "../../../services/api";
 
 const { colors, fontSize, fontWeight, radius, spacing } = theme;
 
 const ROLES = { admin: "Administrador", superadmin: "Super administrador" };
 
 export default function AdminPerfil() {
-  const { user, logout, updateUser } = useAuth();
+  const { user, logout, refreshSession } = useAuth();
   const [fotoFallida, setFotoFallida] = useState(false);
 
-  // El usuario guardado al iniciar sesión puede estar viejo (p. ej. cambió la
-  // foto en la web): se piden los datos actuales y se actualiza la sesión.
-  const cuenta = useQuery({
-    queryKey: ["admin", "cuenta"],
-    queryFn: getCurrentAccount,
-    staleTime: 0,
-    refetchOnMount: "always",
-  });
-  const actual = cuenta.data?.usuario;
-  useEffect(() => {
-    if (actual && (actual.avatarUrl !== user?.avatarUrl || actual.nombre !== user?.nombre)) {
-      updateUser({ nombre: actual.nombre, avatarUrl: actual.avatarUrl, telefono: actual.telefono });
-    }
-  }, [actual?.avatarUrl, actual?.nombre]);
+  // El usuario guardado puede estar viejo (p. ej. cambió la foto o el teléfono
+  // en la web): se actualiza la sesión cada vez que se abre el perfil.
+  useFocusEffect(
+    useCallback(() => {
+      refreshSession();
+    }, [refreshSession])
+  );
 
-  const avatarUrl = actual?.avatarUrl ?? user?.avatarUrl;
+  const avatarUrl = user?.avatarUrl;
   useEffect(() => setFotoFallida(false), [avatarUrl]);
   const iniciales = (user?.nombre || user?.email || "A")
     .trim()
@@ -66,6 +57,12 @@ export default function AdminPerfil() {
           icon="pencil"
           isDark={false}
           onAction={() => router.push("/(admin)/editar-perfil")}
+        />
+        <AppButton
+          title="Contraseña"
+          icon="lock"
+          isDark={false}
+          onAction={() => router.push("/cambiar-password")}
         />
         <Text style={s.nota}>
           {user?.rol === "superadmin"

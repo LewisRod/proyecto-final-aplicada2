@@ -96,8 +96,8 @@ export default function Afiliarse() {
               <View style={s.avisoCuerpo}>
                 <Text style={[s.avisoTitulo, { color: status.pendiente.text }]}>Solicitud en revisión</Text>
                 <Text style={[s.avisoTexto, { color: status.pendiente.text }]}>
-                  Recibimos la solicitud de {solicitud.nombreNegocio}. Cuando la aprueben, cierra sesión y
-                  vuelve a entrar para ver el panel de administrador.
+                  Recibimos la solicitud de {solicitud.nombreNegocio}. Cuando la aprueben, verás el panel de
+                  administrador al volver a abrir tu perfil o la app.
                 </Text>
               </View>
             </View>

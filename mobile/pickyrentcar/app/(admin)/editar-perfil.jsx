@@ -128,7 +128,6 @@ export default function EditarPerfilAdmin() {
 
       const { usuario } = await updateAccount(cambios);
       await updateUser({ nombre: usuario.nombre, telefono: usuario.telefono, avatarUrl: usuario.avatarUrl });
-      queryClient.invalidateQueries({ queryKey: ["admin", "cuenta"] });
 
       // La foto anterior ya no se usa: se borra (si falla, no importa).
       if (foto !== undefined && fotoActual && fotoActual !== usuario.avatarUrl) {

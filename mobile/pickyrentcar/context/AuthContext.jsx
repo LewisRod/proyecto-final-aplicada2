@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, createContext, useState, useContext } from "react";
+import React, { useEffect, useRef, createContext, useState, useContext, useCallback } from "react";
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { jwtDecode } from "jwt-decode"
 import * as Crypto from "expo-crypto";
@@ -25,6 +26,7 @@ export function AuthProvider({ children }){
     // Aviso en el login cuando la sesión se cerró sola (token vencido o rechazado).
     const [sessionNotice, setSessionNotice] = useState(null);
     const sessionActive = useRef(false);
+    const userRef = useRef(null);
 
     const isBlocked = blockedUntil !== null;
 
@@ -198,6 +200,37 @@ export function AuthProvider({ children }){
         await AsyncStorage.setItem("user", JSON.stringify(nuevo));
     };
 
+    // Cambiar la contraseña invalida los tokens anteriores: el API devuelve uno
+    // nuevo para que esta sesión siga abierta.
+    const updateToken = async (newToken) => {
+        if (!newToken) return;
+        await AsyncStorage.setItem("token", newToken);
+        setToken(newToken);
+    };
+
+    // Vuelve a pedir la cuenta al API: el rol o los datos pueden cambiar con la
+    // app abierta (solicitud de admin aprobada, edición desde la web). Si cambia
+    // el rol, los layouts de (client) y (admin) redirigen solos.
+    const refreshSession = useCallback(async () => {
+        if (!sessionActive.current) return;
+        try {
+            const tokenAntes = await AsyncStorage.getItem("token");
+            const { usuario } = await getSession();
+            // Si mientras tanto se cerró o cambió la sesión, la respuesta no vale.
+            const tokenAhora = await AsyncStorage.getItem("token");
+            if (!sessionActive.current || tokenAhora !== tokenAntes) return;
+
+            const anterior = userRef.current;
+            const nuevo = { ...anterior, ...usuario };
+            // Lo guardado para el rol anterior ya no sirve.
+            if (anterior?.rol !== nuevo.rol) queryClient.clear();
+            setUser(nuevo);
+            await AsyncStorage.setItem("user", JSON.stringify(nuevo));
+        } catch {
+            // Sin conexión se sigue con lo guardado; un 401 ya cierra la sesión.
+        }
+    }, []);
+
     const closeSession = async (notice = null) => {
         try {
             sessionActive.current = false;
@@ -221,6 +254,18 @@ export function AuthProvider({ children }){
     }, [token]);
 
     useEffect(() => {
+        userRef.current = user;
+    }, [user]);
+
+    // Al volver a la app desde segundo plano.
+    useEffect(() => {
+        const suscripcion = AppState.addEventListener("change", (estado) => {
+            if (estado === "active") refreshSession();
+        });
+        return () => suscripcion.remove();
+    }, [refreshSession]);
+
+    useEffect(() => {
         setUnauthorizedHandler(() => {
             if (sessionActive.current) closeSession(MENSAJE_SESION_VENCIDA);
         });
@@ -230,7 +275,7 @@ export function AuthProvider({ children }){
     return (
         <AuthContext.Provider
             value={{
-                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, isCheckingSession, isLoading, isGoogleLoading, error, setError, isBlocked, sessionNotice
+                token, user, handleSignup, handleLogin, handleGoogle, logout, updateUser, updateToken, refreshSession, isCheckingSession, isLoading, isGoogleLoading, error, setError, isBlocked, sessionNotice
             }}
         >
             {children}
