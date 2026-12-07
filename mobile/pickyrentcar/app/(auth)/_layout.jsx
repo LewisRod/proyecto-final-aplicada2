@@ -5,6 +5,7 @@ export default function Login(){
         <Stack screenOptions={{headerShown: false}}>
             <Stack.Screen name="login" options={{animation:"fade"}} />
             <Stack.Screen name="signup" options={{animation:"fade"}} />
+            <Stack.Screen name="recuperar" options={{animation:"fade"}} />
         </Stack>
     )
 }
