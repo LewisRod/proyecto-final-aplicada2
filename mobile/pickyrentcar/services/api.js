@@ -294,6 +294,8 @@ export const getReceiptUrl = (path) =>
 
 export const getAdminVehicles = () => request("/vehiculos", { method: "GET", isAuth: true });
 export const updateVehicleStatus = (id, status) => put(`/vehiculos/${id}`, { status });
+// Solo en mantenimiento y sin renta ni reservas por venir. Con historial se conserva (soft delete).
+export const deleteVehicle = (id) => request(`/vehiculos/${id}`, { method: "DELETE", isAuth: true });
 
 // Cliente: su solicitud para ser administrador (publicar su flota).
 export const getMyAdminRequest = () => request("/solicitudes-admin/mia", { method: "GET", isAuth: true });
