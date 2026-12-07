@@ -33,6 +33,12 @@ const FILTROS = [
 ];
 const CANCELABLES = ["pendiente", "pendiente_pago", "confirmada"];
 
+// Hoy (fecha del teléfono) como "AAAA-MM-DD": el vehículo se entrega desde el día de recogida.
+const hoyTexto = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 export default function AdminReservas() {
   const query = useAdminReservations();
   const [filtro, setFiltro] = useState("pendiente");
@@ -90,19 +96,32 @@ export default function AdminReservas() {
                 onPress: () =>
                   confirmar("Aceptar reserva", "El cliente tendrá 48 horas para pagar.", () => aceptar.mutate(r.id), "Aceptar"),
               },
-              r.status === "confirmada" && {
-                titulo: "Entregar vehículo",
-                principal: true,
-                cargando: cargando(entregar, r.id),
-                onPress: () =>
-                  confirmar("Entregar vehículo", "La renta pasará a En curso.", () => entregar.mutate(r.id), "Entregar"),
-              },
+              r.status === "confirmada" &&
+                (String(r.startDate).slice(0, 10) > hoyTexto()
+                  ? { titulo: `Entregar desde el ${formatoFecha(r.startDate)}`, deshabilitado: true }
+                  : {
+                      titulo: "Entregar vehículo",
+                      principal: true,
+                      cargando: cargando(entregar, r.id),
+                      onPress: () =>
+                        confirmar(
+                          "Entregar vehículo",
+                          "La renta pasará a En curso y el vehículo quedará En uso hasta que la finalices.",
+                          () => entregar.mutate(r.id),
+                          "Entregar",
+                        ),
+                    }),
               r.status === "activa" && {
                 titulo: "Finalizar renta",
                 principal: true,
                 cargando: cargando(finalizar, r.id),
                 onPress: () =>
-                  confirmar("Finalizar renta", "El vehículo fue devuelto.", () => finalizar.mutate(r.id), "Finalizar"),
+                  confirmar(
+                    "Finalizar renta",
+                    "El vehículo fue devuelto y volverá a estar Disponible en el catálogo.",
+                    () => finalizar.mutate(r.id),
+                    "Finalizar",
+                  ),
               },
               CANCELABLES.includes(r.status) && {
                 titulo: "Cancelar",

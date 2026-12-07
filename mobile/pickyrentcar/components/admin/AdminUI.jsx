@@ -132,7 +132,7 @@ export function Fila({ etiqueta, valor }) {
   );
 }
 
-/** Botones de acción de una tarjeta. `peligro` = acción destructiva. */
+/** Botones de acción de una tarjeta. `peligro` = acción destructiva; `deshabilitado` = aún no se puede. */
 export function Acciones({ acciones }) {
   const visibles = acciones.filter(Boolean);
   if (!visibles.length) return null;
@@ -142,14 +142,27 @@ export function Acciones({ acciones }) {
         <TouchableOpacity
           key={a.titulo}
           onPress={a.onPress}
-          disabled={a.cargando}
+          disabled={a.cargando || a.deshabilitado}
           activeOpacity={0.8}
-          style={[s.accion, a.principal && s.accionPrincipal, a.peligro && s.accionPeligro]}
+          style={[
+            s.accion,
+            a.principal && s.accionPrincipal,
+            a.peligro && s.accionPeligro,
+            a.deshabilitado && s.accionDeshabilitada,
+          ]}
+          accessibilityState={{ disabled: !!(a.cargando || a.deshabilitado) }}
         >
           {a.cargando ? (
             <ActivityIndicator size="small" color={a.principal ? colors.white : colors.foreground} />
           ) : (
-            <Text style={[s.accionText, a.principal && { color: colors.white }, a.peligro && { color: colors.destructive }]}>
+            <Text
+              style={[
+                s.accionText,
+                a.principal && { color: colors.white },
+                a.peligro && { color: colors.destructive },
+                a.deshabilitado && { color: colors.mutedForeground },
+              ]}
+            >
               {a.titulo}
             </Text>
           )}
@@ -261,6 +274,7 @@ const s = StyleSheet.create({
   },
   accionPrincipal: { backgroundColor: colors.primary, borderColor: colors.primary },
   accionPeligro: { borderColor: status.cancelada.border, backgroundColor: status.cancelada.bg },
+  accionDeshabilitada: { backgroundColor: colors.muted, borderColor: colors.muted },
   accionText: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.foreground },
   vacio: { alignItems: "center", marginTop: spacing[10], gap: spacing[2], paddingHorizontal: spacing[6] },
   vacioText: { color: colors.mutedForeground, fontSize: fontSize.sm, textAlign: "center" },
