@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { theme } from "../../constants/Theme";
 import useAuth from "../../context/AuthContext";
 import AppButton from "../../components/ui/AppButton";
+import useAvisoSinGuardar from "../../features/profile/useAvisoSinGuardar";
 import {
   deleteAvatar,
   getBusinessDetails,
@@ -84,6 +85,7 @@ export default function EditarPerfilAdmin() {
     telefono !== soloDigitosTelefono(user?.telefono) ||
     foto !== undefined ||
     negocioCambio;
+  const salirSinAvisar = useAvisoSinGuardar(hayCambios);
 
   const elegirFoto = async () => {
     const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -156,6 +158,7 @@ export default function EditarPerfilAdmin() {
       if (foto !== undefined && fotoActual && fotoActual !== usuario.avatarUrl) {
         deleteAvatar(fotoActual).catch(() => {});
       }
+      salirSinAvisar();
       router.back();
     } catch (error) {
       Alert.alert("No se pudo guardar", error?.message || "Inténtalo de nuevo.");
