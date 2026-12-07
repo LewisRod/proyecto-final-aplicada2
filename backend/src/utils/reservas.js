@@ -27,6 +27,19 @@ export const CANCELABLES_ADMIN = ["pendiente", "pendiente_pago", "confirmada"];
 // El cliente no cancela una reserva ya pagada: eso lo gestiona el admin.
 export const CANCELABLES_CLIENTE = ["pendiente", "pendiente_pago"];
 
+/** Fecha de hoy en República Dominicana, como "AAAA-MM-DD". */
+export const hoyRD = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
+
+/** Fecha de una columna @db.Date ("AAAA-MM-DD"). */
+export const fechaDia = (fecha) => fecha.toISOString().slice(0, 10);
+
+/** "2026-12-18" → "18/12/2026" para los mensajes de error. */
+export const fechaLegible = (dia) => dia.split("-").reverse().join("/");
+
+/** Reservas que todavía apartan el vehículo pero aún no empiezan. */
+export const ESTADOS_PROXIMOS = ["pendiente", "pendiente_pago", "confirmada"];
+
 /** Avance del alquiler: entregar el vehículo y finalizar la renta. */
 export const SIGUIENTE_ESTADO = {
   entregar: { desde: "confirmada", hacia: "activa", error: "Solo se puede entregar una reserva confirmada (pagada)" },

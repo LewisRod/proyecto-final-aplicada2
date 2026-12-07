@@ -1,5 +1,6 @@
 import { EstadoVehiculo } from "@prisma/client";
 import prisma from "../db.js";
+import { ESTADOS_PROXIMOS, fechaDia, fechaLegible, hoyRD } from "../utils/reservas.js";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -117,15 +118,38 @@ const validarVehiculo = (body = {}, parcial = false) => {
   return { errores, data };
 };
 
+/** Renta en curso de un vehículo (si está entregado a un cliente). */
+const rentaEnCurso = (db, vehicleId) =>
+  db.reserva.findFirst({
+    where: { vehicleId, status: "activa" },
+    select: { numero: true, endDate: true },
+  });
+
 export const listarVehiculos = async (req, res) => {
   try {
+    const hoy = new Date(`${hoyRD()}T00:00:00.000Z`);
     const vehiculos = await prisma.vehiculo.findMany({
       where: { createdById: req.usuario.id },
-      select: datosVehiculo,
+      select: {
+        ...datosVehiculo,
+        // Para saber si se puede cambiar su estado: renta en curso y reservas por venir.
+        reservas: { where: { status: "activa" }, select: { numero: true, endDate: true }, take: 1 },
+        _count: {
+          select: { reservas: { where: { status: { in: ESTADOS_PROXIMOS }, endDate: { gte: hoy } } } },
+        },
+      },
       orderBy: { createdAt: "desc" },
     });
 
-    res.json(vehiculos);
+    res.json(
+      vehiculos.map(({ reservas, _count, ...v }) => ({
+        ...v,
+        rentaActiva: reservas[0]
+          ? { numero: reservas[0].numero, hasta: fechaDia(reservas[0].endDate) }
+          : null,
+        reservasProximas: _count.reservas,
+      })),
+    );
   } catch (error) {
     console.error(`\nError al listar vehiculos: ${error}`);
     res.status(500).json({ error: "Error al listar vehículos" });
@@ -210,6 +234,17 @@ export const actualizarVehiculo = async (req, res) => {
 
     if (!vehiculo) {
       return res.status(404).json({ error: "Vehículo no encontrado" });
+    }
+
+    // Mientras está entregado a un cliente, su estado lo maneja la renta:
+    // vuelve a disponible al finalizarla.
+    if (data.status !== undefined && data.status !== vehiculo.status) {
+      const renta = await rentaEnCurso(prisma, id);
+      if (renta) {
+        return res.status(409).json({
+          error: `El vehículo está rentado (${renta.numero}) hasta el ${fechaLegible(fechaDia(renta.endDate))}. Su estado cambia al finalizar la renta.`,
+        });
+      }
     }
 
     if (data.plate && data.plate !== vehiculo.plate) {

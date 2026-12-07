@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
-    "test:unit": "node --experimental-test-module-mocks --test test/reservas.test.js test/auth-google.test.js test/recuperacion.test.js test/google-movil.test.js test/rate-limit.test.js test/auth-token.test.js test/catalogo.test.js test/cuenta.test.js test/banco.test.js test/correo.test.js",
+    "test:unit": "node --experimental-test-module-mocks --test test/reservas.test.js test/auth-google.test.js test/recuperacion.test.js test/google-movil.test.js test/rate-limit.test.js test/auth-token.test.js test/catalogo.test.js test/cuenta.test.js test/banco.test.js test/correo.test.js test/vehiculos.test.js",
     "start": "node src/index.js",
     "build": "prisma generate",
     "dev": "nodemon src/index.js"
