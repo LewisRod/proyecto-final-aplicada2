@@ -155,6 +155,8 @@ export const updateProfile = (data) => {
     body: {
       nombre: data.nombre,
       telefono: data.telefono,
+      // undefined no se envía (sin cambios); null quita la foto.
+      avatarUrl: data.avatarUrl,
     },
   });
 };
