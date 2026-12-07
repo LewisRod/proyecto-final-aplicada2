@@ -200,13 +200,17 @@ export default function Reserve() {
       {
         onSuccess: (respuesta) => {
           const reserva = respuesta?.reserva || respuesta;
+          // Se guarda lo que se reservó: al recargar las fechas ocupadas, las
+          // de esta reserva se bloquean y la selección del calendario se limpia.
+          const resumen = {
+            numero: reserva?.numero || "PKR-0001",
+            estado: reserva?.status || "pendiente",
+            vehiculo: textoVehiculo,
+            fechas: textoFechas,
+            total: formatMoney(reserva?.totalPrice ?? precioTotal),
+          };
           setMostrarConfirmacion(false);
-          setTimeout(() => {
-            setReservaConfirmada({
-              numero: reserva?.numero || "PKR-0001",
-              estado: reserva?.status || "pendiente",
-            });
-          }, 300);
+          setTimeout(() => setReservaConfirmada(resumen), 300);
         },
         onError: (err) => {
           setMostrarConfirmacion(false);
@@ -430,9 +434,9 @@ export default function Reserve() {
         visible={!!reservaConfirmada}
         codigo={reservaConfirmada?.numero}
         estado={reservaConfirmada?.estado || "pendiente"}
-        vehiculo={textoVehiculo}
-        fechas={textoFechas}
-        total={formatMoney(precioTotal)}
+        vehiculo={reservaConfirmada?.vehiculo}
+        fechas={reservaConfirmada?.fechas}
+        total={reservaConfirmada?.total}
         onIrInicio={() => {
           setReservaConfirmada(null);
           router.navigate("/(client)/(tabs)/home");
