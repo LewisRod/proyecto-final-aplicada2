@@ -245,6 +245,8 @@ model TokenRecuperacion {
   tokenHash String    @unique @map("token_hash")
   expiraAt  DateTime  @map("expira_at") @db.Timestamptz(6)
   usadoAt   DateTime? @map("usado_at") @db.Timestamptz(6)
+  /// Intentos fallidos con este código: al llegar al máximo deja de servir.
+  intentos  Int       @default(0)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
