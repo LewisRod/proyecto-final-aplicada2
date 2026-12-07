@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getVehicles } from "../../../services/api";
+import { getVehicles, removeFavorite } from "../../../services/api";
 import { theme } from "../../../constants/Theme";
 
 export default function Favorites() {
@@ -20,6 +20,8 @@ export default function Favorites() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [confirmTarget, setConfirmTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState("");
 
   const loadFavorites = useCallback(async () => {
     try {
@@ -41,7 +43,27 @@ export default function Favorites() {
   );
 
   const handleRemoveFavorite = (vehicleId, vehicleName) => {
+    setRemoveError("");
     setConfirmTarget({ id: vehicleId, name: vehicleName });
+  };
+
+  const confirmRemove = async () => {
+    if (!confirmTarget || removing) return;
+    setRemoving(true);
+    setRemoveError("");
+    try {
+      await removeFavorite(confirmTarget.id);
+    } catch (err) {
+      // 404: ya no era favorito; solo se refresca la lista.
+      if (err.status !== 404) {
+        setRemoveError(err.message || "No se pudo quitar el favorito.");
+        setRemoving(false);
+        return;
+      }
+    }
+    setVehicles((prev) => prev.filter((v) => v.id !== confirmTarget.id));
+    setConfirmTarget(null);
+    setRemoving(false);
   };
 
   if (loading) {
@@ -140,9 +162,9 @@ export default function Favorites() {
       >
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
-            <Text style={s.modalTitle}>Funcion no disponible</Text>
+            <Text style={s.modalTitle}>Quitar de favoritos</Text>
             <Text style={s.modalDesc}>
-              Esta funcion aun no esta disponible.
+              {removeError || `¿Quitar ${confirmTarget?.name ?? "este vehiculo"} de tus favoritos?`}
             </Text>
             <View style={s.modalActions}>
               <TouchableOpacity
@@ -154,10 +176,11 @@ export default function Favorites() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={s.modalConfirmBtn}
-                onPress={() => setConfirmTarget(null)}
+                onPress={confirmRemove}
+                disabled={removing}
                 activeOpacity={0.85}
               >
-                <Text style={s.modalConfirmText}>Aceptar</Text>
+                <Text style={s.modalConfirmText}>Quitar</Text>
               </TouchableOpacity>
             </View>
           </View>
