@@ -384,10 +384,31 @@ test("el cliente cancela la suya si no está pagada; nunca una ajena", async () 
 });
 
 test("entregar: confirmada → activa; finalizar: activa → finalizada; otros estados 409", async () => {
-  conEstado("confirmada");
+  prisma.vehiculo.update = mock.fn(async ({ data }) => ({ ...vehiculo, ...data }));
+  prisma.vehiculo.updateMany = mock.fn(async () => ({ count: 1 }));
+  // El día de recogida ya llegó (hoy): se puede entregar.
+  const hoy = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date())}T00:00:00.000Z`);
+  conEstado("confirmada", { startDate: hoy });
   assert.equal((await put(`/reservas/${reservaId}/entregar`)).body.status, "activa");
+  // Al entregar, el vehículo pasa a en uso.
+  assert.deepEqual(prisma.vehiculo.update.mock.calls[0].arguments[0], {
+    where: { id: vehiculoId },
+    data: { status: "in_use" },
+  });
   conEstado("activa");
   assert.equal((await put(`/reservas/${reservaId}/finalizar`)).body.status, "finalizada");
+  // Al finalizar vuelve a disponible, solo si seguía en uso.
+  assert.deepEqual(prisma.vehiculo.updateMany.mock.calls[0].arguments[0], {
+    where: { id: vehiculoId, status: "in_use" },
+    data: { status: "available" },
+  });
+
+  // Antes del día de recogida no se entrega.
+  conEstado("confirmada");
+  const temprano = await put(`/reservas/${reservaId}/entregar`);
+  assert.equal(temprano.status, 409);
+  assert.match(temprano.body.error, /10\/01\/2027/);
+  assert.equal(prisma.vehiculo.update.mock.callCount(), 1);
 
   for (const status of ["pendiente", "pendiente_pago", "activa", "cancelada"]) {
     conEstado(status);

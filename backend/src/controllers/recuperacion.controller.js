@@ -6,46 +6,53 @@ import prisma from "../db.js";
 import { correoConfigurado, correoRecuperacion, enviarCorreo } from "../lib/correo.js";
 import { errorPeticion } from "../utils/transacciones.js";
 
-const MINUTOS_VALIDEZ = 30;
+// Recuperación con un código de 6 dígitos que llega por correo. No depende de
+// ninguna URL: se escribe en la web o en la app junto con la contraseña nueva.
+const MINUTOS_VALIDEZ = 15;
+const MAX_INTENTOS = 5;
 const ESPERA_ENTRE_ENVIOS_MS = 60 * 1000; // un correo por minuto por cuenta
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODIGO_REGEX = /^\d{6}$/;
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 const MAX_PASSWORD_BYTES = 72;
 
 const RESPUESTA_GENERICA = {
-  mensaje: "Si el correo está registrado, te enviamos un enlace para restablecer tu contraseña.",
+  mensaje: "Si el correo está registrado, te enviamos un código para restablecer tu contraseña.",
 };
+const CODIGO_INVALIDO = "El código no es válido o venció. Pide uno nuevo.";
 
-const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+// El hash incluye la cuenta: el mismo código en dos cuentas da hashes distintos.
+export const hashCodigo = (usuarioId, codigo) =>
+  crypto.createHash("sha256").update(`${usuarioId}:${codigo}`).digest("hex");
+
+const normalizarEmail = (valor) => String(valor ?? "").trim().toLowerCase();
 
 /**
  * Crea el código, lo guarda (solo el hash) y envía el correo. Corre en segundo
  * plano: la respuesta no espera el envío, así tarda lo mismo exista o no la
  * cuenta.
  */
-async function enviarEnlace(usuario) {
+async function enviarCodigo(usuario) {
   const reciente = await prisma.tokenRecuperacion.findFirst({
     where: { usuarioId: usuario.id, createdAt: { gt: new Date(Date.now() - ESPERA_ENTRE_ENVIOS_MS) } },
     select: { id: true },
   });
   if (reciente) return; // evita usar el formulario para llenar la bandeja de alguien
 
-  const token = crypto.randomBytes(32).toString("base64url");
+  const codigo = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
   await prisma.$transaction([
-    // Un enlace nuevo invalida los anteriores.
+    // Un código nuevo invalida los anteriores.
     prisma.tokenRecuperacion.deleteMany({ where: { usuarioId: usuario.id, usadoAt: null } }),
     prisma.tokenRecuperacion.create({
       data: {
         usuarioId: usuario.id,
-        tokenHash: hashToken(token),
+        tokenHash: hashCodigo(usuario.id, codigo),
         expiraAt: new Date(Date.now() + MINUTOS_VALIDEZ * 60 * 1000),
       },
     }),
   ]);
 
-  const base = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
-  const enlace = `${base}/restablecer-contrasena?token=${token}`;
-  const correo = correoRecuperacion({ nombre: usuario.nombre, enlace, minutos: MINUTOS_VALIDEZ });
+  const correo = correoRecuperacion({ nombre: usuario.nombre, codigo, minutos: MINUTOS_VALIDEZ });
   await enviarCorreo({ para: usuario.email, ...correo });
 }
 
@@ -57,7 +64,7 @@ export const recuperarPassword = async (req, res) => {
   if (!correoConfigurado()) {
     throw Object.assign(new Error("El envío de correos no está configurado"), { status: 503 });
   }
-  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const email = normalizarEmail(req.body?.email);
   if (!EMAIL_REGEX.test(email) || email.length > 100) {
     throw errorPeticion(400, "El email no es válido");
   }
@@ -67,7 +74,7 @@ export const recuperarPassword = async (req, res) => {
     select: { id: true, nombre: true, email: true },
   });
   if (usuario) {
-    enviarEnlace(usuario).catch((error) => {
+    enviarCodigo(usuario).catch((error) => {
       console.error(`[recuperar] no se pudo enviar el correo: ${error.message}`);
     });
   }
@@ -75,15 +82,21 @@ export const recuperarPassword = async (req, res) => {
 };
 
 /**
- * POST /auth/restablecer   body: { token, nueva }
- * Valida el código del enlace (sin usar y sin vencer), guarda la contraseña
- * nueva y gasta el código. Sirve también para que una cuenta que solo entraba
+ * POST /auth/restablecer   body: { email, codigo, nueva }
+ * Valida el código (sin usar, sin vencer y con intentos disponibles), guarda la
+ * contraseña nueva y gasta el código. Cada código fallido resta un intento; al
+ * quinto deja de servir. Sirve también para que una cuenta que solo entraba
  * con Google cree su contraseña.
  */
 export const restablecerPassword = async (req, res) => {
-  const { token, nueva } = req.body ?? {};
-  if (typeof token !== "string" || token.length < 20 || token.length > 200) {
-    throw errorPeticion(400, "El enlace no es válido o venció");
+  const email = normalizarEmail(req.body?.email);
+  const codigo = String(req.body?.codigo ?? "").trim();
+  const { nueva } = req.body ?? {};
+  if (!EMAIL_REGEX.test(email) || email.length > 100) {
+    throw errorPeticion(400, "El email no es válido");
+  }
+  if (!CODIGO_REGEX.test(codigo)) {
+    throw errorPeticion(400, "El código son 6 números");
   }
   if (typeof nueva !== "string" || !PASSWORD_REGEX.test(nueva)) {
     throw errorPeticion(
@@ -95,29 +108,52 @@ export const restablecerPassword = async (req, res) => {
     throw errorPeticion(400, "La contraseña es demasiado larga");
   }
 
+  const usuario = await prisma.usuario.findUnique({ where: { email }, select: { id: true } });
+  if (!usuario) throw errorPeticion(400, CODIGO_INVALIDO);
+
   const hash = await bcrypt.hash(nueva, 10);
   const ahora = new Date();
 
-  const cambiado = await prisma.$transaction(async (tx) => {
+  const resultado = await prisma.$transaction(async (tx) => {
+    const vigente = await tx.tokenRecuperacion.findFirst({
+      where: { usuarioId: usuario.id, usadoAt: null, expiraAt: { gt: ahora }, intentos: { lt: MAX_INTENTOS } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, tokenHash: true, intentos: true },
+    });
+    if (!vigente) return { ok: false };
+
+    const esperado = Buffer.from(vigente.tokenHash, "hex");
+    const recibido = Buffer.from(hashCodigo(usuario.id, codigo), "hex");
+    if (!crypto.timingSafeEqual(esperado, recibido)) {
+      const intentos = vigente.intentos + 1;
+      await tx.tokenRecuperacion.update({
+        where: { id: vigente.id },
+        // Al gastar el último intento el código queda inservible.
+        data: { intentos, ...(intentos >= MAX_INTENTOS && { usadoAt: ahora }) },
+      });
+      return { ok: false, restantes: MAX_INTENTOS - intentos };
+    }
+
     // Gastar el código de forma atómica: solo una petición puede usarlo.
     const { count } = await tx.tokenRecuperacion.updateMany({
-      where: { tokenHash: hashToken(token), usadoAt: null, expiraAt: { gt: ahora } },
+      where: { id: vigente.id, usadoAt: null },
       data: { usadoAt: ahora },
     });
-    if (count !== 1) return false;
+    if (count !== 1) return { ok: false };
 
-    const registro = await tx.tokenRecuperacion.findUnique({
-      where: { tokenHash: hashToken(token) },
-      select: { usuarioId: true },
-    });
-    await tx.usuario.update({ where: { id: registro.usuarioId }, data: { password: hash, passwordChangedAt: ahora } });
-    // Cualquier otro enlace pendiente de esa cuenta deja de servir.
-    await tx.tokenRecuperacion.deleteMany({
-      where: { usuarioId: registro.usuarioId, usadoAt: null },
-    });
-    return true;
+    await tx.usuario.update({ where: { id: usuario.id }, data: { password: hash, passwordChangedAt: ahora } });
+    await tx.tokenRecuperacion.deleteMany({ where: { usuarioId: usuario.id, usadoAt: null } });
+    return { ok: true };
   });
 
-  if (!cambiado) throw errorPeticion(400, "El enlace no es válido o venció");
+  if (!resultado.ok) {
+    if (resultado.restantes > 0) {
+      throw errorPeticion(
+        400,
+        `Código incorrecto. Te ${resultado.restantes === 1 ? "queda 1 intento" : `quedan ${resultado.restantes} intentos`}.`,
+      );
+    }
+    throw errorPeticion(400, CODIGO_INVALIDO);
+  }
   res.json({ mensaje: "Contraseña actualizada. Ya puedes iniciar sesión." });
 };

@@ -211,9 +211,13 @@ export const getPaymentDetails = (reservationId) =>
 export const cancelMyReservation = (reservationId) =>
   request(`/reservas/mis-reservas/${reservationId}/cancelar`, { method: "PUT", isAuth: true });
 
-// Envía el correo con el enlace para restablecer la contraseña.
+// Envía al correo un código de 6 dígitos para restablecer la contraseña.
 export const requestPasswordReset = (email) =>
   request("/auth/recuperar", { method: "POST", isAuth: false, body: { email } });
+
+// Guarda la contraseña nueva con el código que llegó por correo.
+export const resetPassword = ({ email, codigo, nueva }) =>
+  request("/auth/restablecer", { method: "POST", isAuth: false, body: { email, codigo, nueva } });
 
 export const getMyPayments = () => {
   return request("/pagos/mis-pagos", { method: "GET", isAuth: true });

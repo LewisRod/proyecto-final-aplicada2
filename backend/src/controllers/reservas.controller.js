@@ -5,6 +5,9 @@ import {
   CANCELABLES_ADMIN,
   CANCELABLES_CLIENTE,
   SIGUIENTE_ESTADO,
+  fechaDia,
+  fechaLegible,
+  hoyRD,
   nuevoPlazoPago,
   vencerReservasPorPagar,
 } from "../utils/reservas.js";
@@ -308,6 +311,22 @@ const avanzar = (paso) => async (req, res) => {
     });
     if (!actual) throw errorPeticion(404, "Reserva no encontrada");
     if (actual.status !== desde) throw errorPeticion(409, error);
+    if (paso === "entregar") {
+      const recogida = fechaDia(actual.startDate);
+      if (recogida > hoyRD()) {
+        throw errorPeticion(409, `Se puede entregar desde el ${fechaLegible(recogida)}, el día de recogida`);
+      }
+    }
+    // El estado del vehículo sigue a la renta: entregado = en uso; al
+    // finalizar vuelve a disponible (si nadie lo cambió a mantenimiento).
+    if (paso === "entregar") {
+      await tx.vehiculo.update({ where: { id: actual.vehicleId }, data: { status: "in_use" } });
+    } else {
+      await tx.vehiculo.updateMany({
+        where: { id: actual.vehicleId, status: "in_use" },
+        data: { status: "available" },
+      });
+    }
     return tx.reserva.update({
       where: { id: actual.id },
       data: { status: hacia },

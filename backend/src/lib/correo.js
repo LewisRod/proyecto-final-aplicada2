@@ -96,16 +96,17 @@ export async function verificarConexionCorreo() {
 const escapar = (valor) =>
   String(valor).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-/** Correo con el enlace para restablecer la contraseña. */
-export function correoRecuperacion({ nombre, enlace, minutos }) {
+/** Correo con el código de 6 dígitos para restablecer la contraseña. */
+export function correoRecuperacion({ nombre, codigo, minutos }) {
   const texto = [
     `Hola ${nombre}:`,
     "",
     "Recibimos una solicitud para restablecer la contraseña de tu cuenta de PickyRentCar.",
-    `Abre este enlace para crear una nueva (vence en ${minutos} minutos y solo sirve una vez):`,
+    "Escribe este código en la web o en la app para crear una nueva:",
     "",
-    enlace,
+    codigo,
     "",
+    `Vence en ${minutos} minutos y solo sirve una vez.`,
     "Si no lo pediste, ignora este correo: tu contraseña no cambia.",
   ].join("\n");
 
@@ -115,13 +116,13 @@ export function correoRecuperacion({ nombre, enlace, minutos }) {
     <tr><td>
       <h1 style="font-size:20px;margin:0 0 16px">Restablece tu contraseña</h1>
       <p style="margin:0 0 12px">Hola ${escapar(nombre)}:</p>
-      <p style="margin:0 0 20px">Recibimos una solicitud para restablecer la contraseña de tu cuenta de PickyRentCar.</p>
-      <p style="margin:0 0 24px"><a href="${escapar(enlace)}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">Crear nueva contraseña</a></p>
-      <p style="margin:0 0 12px;font-size:13px;color:#52525b">El enlace vence en ${minutos} minutos y solo sirve una vez.</p>
+      <p style="margin:0 0 20px">Recibimos una solicitud para restablecer la contraseña de tu cuenta de PickyRentCar. Escribe este código en la web o en la app:</p>
+      <p style="margin:0 0 24px;padding:16px;background:#f4f4f5;border-radius:8px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:'Courier New',monospace">${escapar(codigo)}</p>
+      <p style="margin:0 0 12px;font-size:13px;color:#52525b">El código vence en ${minutos} minutos y solo sirve una vez.</p>
       <p style="margin:0;font-size:13px;color:#52525b">Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>
     </td></tr>
   </table>
 </body></html>`;
 
-  return { asunto: "Restablece tu contraseña de PickyRentCar", texto, html };
+  return { asunto: `${codigo} es tu código para restablecer la contraseña`, texto, html };
 }
