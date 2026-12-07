@@ -38,7 +38,7 @@ function formatDate(iso) {
 
 export default function Profile() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, refreshSession } = useAuth();
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,8 +59,10 @@ export default function Profile() {
 
   useFocusEffect(
     useCallback(() => {
+      // Primero la sesión: si ya es admin, la app cambia de panel.
+      refreshSession();
       loadData();
-    }, [loadData])
+    }, [loadData, refreshSession])
   );
 
   const bookingsCount = profile?.totalReservas ?? 0;
@@ -187,6 +189,12 @@ export default function Profile() {
             icon="card-outline"
             label="Mis pagos"
             onPress={() => router.push("/(client)/payment")}
+          />
+
+          <MenuRow
+            icon="lock-closed-outline"
+            label="Contraseña"
+            onPress={() => router.push("/cambiar-password")}
           />
 
           <MenuRow
