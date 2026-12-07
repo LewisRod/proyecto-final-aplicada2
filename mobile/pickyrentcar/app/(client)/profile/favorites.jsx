@@ -15,10 +15,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { getVehicles, removeFavorite } from "../../../services/api";
 import { theme } from "../../../constants/Theme";
 
+const formatMoney = (valor) =>
+  `RD$${Number(valor || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 export default function Favorites() {
   const router = useRouter();
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
@@ -28,9 +35,10 @@ export default function Favorites() {
       const data = await getVehicles({ favoritos: true });
       const list = data?.vehiculos || data || [];
       setVehicles(Array.isArray(list) ? list : []);
+      setLoadError(null);
     } catch (err) {
-      console.error("Error cargando favoritos:", err);
-      setVehicles([]);
+      // Se conserva la lista anterior: un fallo no significa que no haya favoritos.
+      setLoadError(err?.message || "No se pudieron cargar tus favoritos.");
     } finally {
       setLoading(false);
     }
@@ -84,22 +92,37 @@ export default function Favorites() {
         <View style={s.headerSpacer} />
       </View>
 
-      {vehicles.length === 0 ? (
+      {loadError && vehicles.length === 0 ? (
+        <View style={s.emptyWrap}>
+          <Text style={s.emptyTitle}>No pudimos cargar tus favoritos</Text>
+          <Text style={s.emptyDesc}>{loadError}</Text>
+          <TouchableOpacity
+            style={s.exploreBtn}
+            onPress={() => {
+              setLoading(true);
+              loadFavorites();
+            }}
+            activeOpacity={0.85}
+          >
+            <Text style={s.exploreBtnText}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : vehicles.length === 0 ? (
         <View style={s.emptyWrap}>
           <View style={s.emptyIconBox}>
             <Ionicons name="heart-outline" size={28} color={theme.colors.primary} />
           </View>
-          <Text style={s.emptyTitle}>Aun no tienes favoritos</Text>
+          <Text style={s.emptyTitle}>Aún no tienes favoritos</Text>
           <Text style={s.emptyDesc}>
-            Pulsa el corazon de cualquier vehiculo del catalogo para guardarlo
-            aqui.
+            Pulsa el corazón de cualquier vehículo del catálogo para guardarlo
+            aquí.
           </Text>
           <TouchableOpacity
             style={s.exploreBtn}
             onPress={() => router.push("/(client)/(tabs)/home")}
             activeOpacity={0.85}
           >
-            <Text style={s.exploreBtnText}>Explorar vehiculos</Text>
+            <Text style={s.exploreBtnText}>Explorar vehículos</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -135,7 +158,7 @@ export default function Favorites() {
                   <Text style={s.cardMeta}>
                     {item.category} · {item.transmission}
                   </Text>
-                  <Text style={s.cardPrice}>${item.dailyPrice}/dia</Text>
+                  <Text style={s.cardPrice}>{formatMoney(item.dailyPrice)}/día</Text>
                 </View>
                 <TouchableOpacity
                   style={s.heartBtn}
@@ -164,7 +187,7 @@ export default function Favorites() {
           <View style={s.modalCard}>
             <Text style={s.modalTitle}>Quitar de favoritos</Text>
             <Text style={s.modalDesc}>
-              {removeError || `¿Quitar ${confirmTarget?.name ?? "este vehiculo"} de tus favoritos?`}
+              {removeError || `¿Quitar ${confirmTarget?.name ?? "este vehículo"} de tus favoritos?`}
             </Text>
             <View style={s.modalActions}>
               <TouchableOpacity
