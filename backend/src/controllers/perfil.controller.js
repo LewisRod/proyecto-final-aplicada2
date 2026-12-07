@@ -16,7 +16,7 @@ export const obtenerPerfil = async (req, res) => {
       where: { id: req.usuario.id },
       select: {
         ...datosPerfil,
-        _count: { select: { reservas: true, favoritos: true } },
+        _count: { select: { reservas: true, favoritos: { where: { vehiculo: { deletedAt: null } } } } },
       },
     });
 

@@ -40,7 +40,8 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
         } = req.query;
 
         const where = {
-            status: "available"
+            status: "available",
+            deletedAt: null,
         };
 
         if (categoria) {
@@ -153,7 +154,7 @@ export const obtenerDetalleVehiculo = async (req, res) => {
         }
 
         const vehiculo = await prisma.vehiculo.findFirst({
-            where: { id, status: 'available' },
+            where: { id, status: 'available', deletedAt: null },
             select: {
                 id: true,
                 nombre: true,
@@ -208,7 +209,8 @@ export const verificarDisponibilidadVehiculo = async (req, res) => {
     const vehiculo = await prisma.vehiculo.findFirst({
       where: {
         id,
-        status: 'available'
+        status: 'available',
+        deletedAt: null
       },
       select: {
         id: true,
@@ -272,7 +274,7 @@ export const obtenerFechasOcupadas = async (req, res) => {
   }
   try {
     const vehiculo = await prisma.vehiculo.findFirst({
-      where: { id, status: "available" },
+      where: { id, status: "available", deletedAt: null },
       select: { id: true },
     });
     if (!vehiculo) {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -14,7 +15,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { theme } from "../../../constants/Theme";
 import { AdminList, Card, Chips, formatoDinero, formatoFecha } from "../../../components/admin/AdminUI";
 import { useAccionAdmin, useAdminVehicles } from "../../../features/admin/useAdmin";
-import { updateVehicleStatus } from "../../../services/api";
+import { deleteVehicle, updateVehicleStatus } from "../../../services/api";
 
 const { colors, status, fontSize, fontWeight, radius, spacing } = theme;
 
@@ -150,6 +151,8 @@ function HojaEstado({ vehiculo, onCerrar }) {
   const insets = useSafeAreaInsets();
   const [elegido, setElegido] = useState(null);
   const cambiar = useAccionAdmin(({ id, status: nuevo }) => updateVehicleStatus(id, nuevo));
+  const eliminar = useAccionAdmin((id) => deleteVehicle(id));
+  const ocupado = cambiar.isPending || eliminar.isPending;
 
   const actual = vehiculo?.status;
   const seleccion = elegido ?? actual;
@@ -157,8 +160,11 @@ function HojaEstado({ vehiculo, onCerrar }) {
   const saleDelCatalogo = actual === "available" && seleccion !== "available";
   const proximas = vehiculo?.reservasProximas ?? 0;
 
+  // Eliminar solo desde mantenimiento y sin reservas por venir (el API también lo exige).
+  const puedeEliminar = actual === "maintenance" && !hayCambio;
+
   const cerrar = () => {
-    if (cambiar.isPending) return;
+    if (ocupado) return;
     setElegido(null);
     onCerrar();
   };
@@ -167,6 +173,28 @@ function HojaEstado({ vehiculo, onCerrar }) {
     cambiar.mutate(
       { id: vehiculo.id, status: seleccion },
       { onSuccess: () => cerrar() },
+    );
+  };
+
+  const confirmarEliminar = () => {
+    Alert.alert(
+      "Eliminar vehículo",
+      `${nombreDe(vehiculo)} (${vehiculo.plate}) desaparecerá del panel y del catálogo. Si tuvo reservas, su historial y sus pagos se conservan.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () =>
+            eliminar.mutate(vehiculo.id, {
+              onSuccess: (r) => {
+                setElegido(null);
+                onCerrar();
+                if (r?.mensaje) Alert.alert("Listo", r.mensaje);
+              },
+            }),
+        },
+      ],
     );
   };
 
@@ -199,7 +227,7 @@ function HojaEstado({ vehiculo, onCerrar }) {
                   style={[s.opcion, activo && { borderColor: e.colores.dot, backgroundColor: e.colores.bg }]}
                   activeOpacity={0.8}
                   onPress={() => setElegido(clave)}
-                  disabled={cambiar.isPending}
+                  disabled={ocupado}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: activo }}
                 >
@@ -239,7 +267,7 @@ function HojaEstado({ vehiculo, onCerrar }) {
             style={[s.guardar, !hayCambio && s.guardarOff]}
             activeOpacity={0.85}
             onPress={guardar}
-            disabled={!hayCambio || cambiar.isPending}
+            disabled={!hayCambio || ocupado}
           >
             {cambiar.isPending ? (
               <ActivityIndicator color={colors.white} />
@@ -249,6 +277,32 @@ function HojaEstado({ vehiculo, onCerrar }) {
               </Text>
             )}
           </TouchableOpacity>
+
+          {puedeEliminar ? (
+            proximas > 0 ? (
+              <Text style={s.eliminarNota}>
+                Para eliminarlo, primero cancela {proximas === 1 ? "su reserva próxima" : `sus ${proximas} reservas próximas`}.
+              </Text>
+            ) : (
+              <TouchableOpacity
+                style={s.eliminar}
+                onPress={confirmarEliminar}
+                disabled={ocupado}
+                accessibilityRole="button"
+              >
+                {eliminar.isPending ? (
+                  <ActivityIndicator color={status.cancelada.text} />
+                ) : (
+                  <>
+                    <MaterialIcons name="delete-outline" size={18} color={status.cancelada.text} />
+                    <Text style={s.eliminarTexto}>Eliminar vehículo</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )
+          ) : actual !== "maintenance" && !hayCambio ? (
+            <Text style={s.eliminarNota}>Para eliminarlo, ponlo primero en mantenimiento.</Text>
+          ) : null}
         </Pressable>
       </Pressable>
     </Modal>
@@ -330,4 +384,13 @@ const s = StyleSheet.create({
   guardarOff: { backgroundColor: colors.muted },
   guardarTexto: { fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.white },
   guardarTextoOff: { color: colors.mutedForeground },
+  eliminar: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing[2],
+  },
+  eliminarTexto: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: status.cancelada.text },
+  eliminarNota: { fontSize: fontSize.xs, lineHeight: 17, color: colors.mutedForeground, textAlign: "center" },
 });

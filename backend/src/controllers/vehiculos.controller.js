@@ -129,7 +129,7 @@ export const listarVehiculos = async (req, res) => {
   try {
     const hoy = new Date(`${hoyRD()}T00:00:00.000Z`);
     const vehiculos = await prisma.vehiculo.findMany({
-      where: { createdById: req.usuario.id },
+      where: { createdById: req.usuario.id, deletedAt: null },
       select: {
         ...datosVehiculo,
         // Para saber si se puede cambiar su estado: renta en curso y reservas por venir.
@@ -165,7 +165,7 @@ export const obtenerVehiculo = async (req, res) => {
     }
 
     const vehiculo = await prisma.vehiculo.findFirst({
-      where: { id, createdById: req.usuario.id },
+      where: { id, createdById: req.usuario.id, deletedAt: null },
       select: datosVehiculo,
     });
 
@@ -188,8 +188,9 @@ export const crearVehiculo = async (req, res) => {
       return res.status(400).json({ error: errores.join(". ") });
     }
 
-    const existe = await prisma.vehiculo.findUnique({
-      where: { plate: data.plate },
+    const existe = await prisma.vehiculo.findFirst({
+      where: { plate: data.plate, deletedAt: null },
+      select: { id: true },
     });
 
     if (existe) {
@@ -229,7 +230,7 @@ export const actualizarVehiculo = async (req, res) => {
     }
 
     const vehiculo = await prisma.vehiculo.findFirst({
-      where: { id, createdById: req.usuario.id },
+      where: { id, createdById: req.usuario.id, deletedAt: null },
     });
 
     if (!vehiculo) {
@@ -248,8 +249,9 @@ export const actualizarVehiculo = async (req, res) => {
     }
 
     if (data.plate && data.plate !== vehiculo.plate) {
-      const duplicada = await prisma.vehiculo.findUnique({
-        where: { plate: data.plate },
+      const duplicada = await prisma.vehiculo.findFirst({
+        where: { plate: data.plate, deletedAt: null, id: { not: id } },
+        select: { id: true },
       });
 
       if (duplicada) {
@@ -272,6 +274,13 @@ export const actualizarVehiculo = async (req, res) => {
   }
 };
 
+/**
+ * DELETE /vehiculos/:id
+ * Solo se elimina un vehículo en mantenimiento y sin renta activa ni reservas
+ * por venir. Si tiene historial de reservas se hace soft delete (deletedAt):
+ * desaparece del catálogo y del panel, pero sus reservas y pagos se conservan.
+ * Si nunca tuvo reservas se borra de verdad.
+ */
 export const eliminarVehiculo = async (req, res) => {
   try {
     const { id } = req.params;
@@ -281,33 +290,53 @@ export const eliminarVehiculo = async (req, res) => {
     }
 
     const vehiculo = await prisma.vehiculo.findFirst({
-      where: { id, createdById: req.usuario.id },
+      where: { id, createdById: req.usuario.id, deletedAt: null },
+      select: { id: true, status: true },
     });
 
     if (!vehiculo) {
       return res.status(404).json({ error: "Vehículo no encontrado" });
     }
 
-    const totalReservas = await prisma.reserva.count({
-      where: { vehicleId: id },
+    const renta = await rentaEnCurso(prisma, id);
+    if (renta) {
+      return res.status(409).json({
+        error: `El vehículo está rentado (${renta.numero}) hasta el ${fechaLegible(fechaDia(renta.endDate))}. Podrás eliminarlo cuando termine la renta.`,
+      });
+    }
+
+    if (vehiculo.status !== EstadoVehiculo.maintenance) {
+      return res.status(409).json({ error: "Pon el vehículo en mantenimiento antes de eliminarlo." });
+    }
+
+    const proxima = await prisma.reserva.findFirst({
+      where: {
+        vehicleId: id,
+        status: { in: ESTADOS_PROXIMOS },
+        endDate: { gte: new Date(`${hoyRD()}T00:00:00.000Z`) },
+      },
+      orderBy: { startDate: "asc" },
+      select: { numero: true, startDate: true },
     });
+    if (proxima) {
+      return res.status(409).json({
+        error: `El vehículo tiene reservas por venir (${proxima.numero}, desde el ${fechaLegible(fechaDia(proxima.startDate))}). Cancélalas antes de eliminarlo.`,
+      });
+    }
+
+    const totalReservas = await prisma.reserva.count({ where: { vehicleId: id } });
 
     if (totalReservas > 0) {
-      await prisma.vehiculo.update({
-        where: { id },
-        data: { status: EstadoVehiculo.maintenance },
-      });
-
+      await prisma.vehiculo.update({ where: { id }, data: { deletedAt: new Date() } });
       return res.json({
-        mensaje:
-          "El vehículo tiene reservas, se puso en mantenimiento en lugar de eliminarlo",
-        desactivado: true,
+        mensaje: "Vehículo eliminado. Su historial de reservas se conserva.",
+        conservado: true,
       });
     }
 
     await prisma.vehiculo.delete({ where: { id } });
 
-    res.json({ mensaje: "Vehículo eliminado correctamente", desactivado: false });
+    res.json({ mensaje: "Vehículo eliminado correctamente", conservado: false });
   } catch (error) {
     console.error(`\nError al eliminar vehiculo: ${error}`);
     res.status(500).json({ error: "Error al eliminar vehículo" });

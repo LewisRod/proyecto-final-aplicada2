@@ -12,6 +12,7 @@ mock.module(new URL("../src/db.js", import.meta.url).href, { exports: { default:
 const { default: reservasRoutes } = await import("../src/routes/reservas.routes.js");
 const { default: pagosRoutes } = await import("../src/routes/pagos.routes.js");
 const { errorMiddleware } = await import("../src/middlewares/error.middleware.js");
+const { generarNumero } = await import("../src/controllers/reservas.controller.js");
 
 const clienteId = "11111111-1111-4111-8111-111111111111";
 const adminId = "22222222-2222-4222-8222-222222222222";
@@ -48,7 +49,7 @@ beforeEach(() => {
   prisma.usuario.findUnique = mock.fn(async ({ where }) =>
     where.id === adminId ? { id: adminId, rol: "admin" } : cliente,
   );
-  prisma.vehiculo.findUnique = mock.fn(async () => vehiculo);
+  prisma.vehiculo.findFirst = mock.fn(async () => vehiculo);
   prisma.reserva.findFirst = mock.fn(async () => null);
   prisma.reserva.findUnique = mock.fn(async () => null);
   prisma.reserva.findMany = mock.fn(async () => []);
@@ -127,14 +128,20 @@ test("calcula cuatro días y el total decimal; ignora precios, estado y cliente 
   assert.equal(respuesta.body.clientPhone, cliente.telefono);
   assert.equal(respuesta.body.location, "Cibao");
   assert.equal(respuesta.body.notes, "Temprano");
-  assert.match(respuesta.body.numero, /^PKR-\d{4}-0001$/);
+  assert.match(respuesta.body.numero, /^PKR-[2-9A-HJKMNP-Z]{6}$/);
   assert.deepEqual(prisma.$transaction.mock.calls[0].arguments[1], { isolationLevel: "Serializable" });
 });
 
-test("el correlativo usa el mayor número, incluso con huecos y más de 9999", async () => {
-  const prefijo = `PKR-${new Date().getUTCFullYear()}-`;
-  prisma.reserva.findMany = mock.fn(async () => [{ numero: `${prefijo}9999` }, { numero: `${prefijo}10001` }, { numero: `${prefijo}0002` }]);
-  assert.equal((await crear()).body.numero, `${prefijo}10002`);
+test("el código de reserva es aleatorio y no revela cuántas reservas hay", async () => {
+  const numeros = new Set();
+  for (let i = 0; i < 200; i++) numeros.add(generarNumero());
+  assert.equal(numeros.size, 200);
+  for (const numero of numeros) assert.match(numero, /^PKR-[2-9A-HJKMNP-Z]{6}$/);
+});
+
+test("no se puede reservar un vehículo eliminado", async () => {
+  await crear();
+  assert.equal(prisma.vehiculo.findFirst.mock.calls[0].arguments[0].where.deletedAt, null);
 });
 
 for (const [nombre, cambio] of [
@@ -170,17 +177,17 @@ test("no crea reservas si el usuario fue eliminado o dejó de ser cliente", asyn
 });
 
 test("rechaza vehículos inexistentes, fuera de servicio, sin dueño o sin tarifa", async () => {
-  prisma.vehiculo.findUnique = mock.fn(async () => null);
+  prisma.vehiculo.findFirst = mock.fn(async () => null);
   assert.equal((await crear()).status, 404);
   for (const cambio of [{ status: "maintenance" }, { status: "in_use" }, { createdById: null }, { dailyPrice: new Prisma.Decimal(0) }]) {
-    prisma.vehiculo.findUnique = mock.fn(async () => ({ ...vehiculo, ...cambio }));
+    prisma.vehiculo.findFirst = mock.fn(async () => ({ ...vehiculo, ...cambio }));
     assert.equal((await crear()).status, 409);
   }
   assert.equal(prisma.reserva.create.mock.callCount(), 0);
 });
 
 test("rechaza totales fuera del decimal de la base de datos", async () => {
-  prisma.vehiculo.findUnique = mock.fn(async () => ({ ...vehiculo, dailyPrice: new Prisma.Decimal("99999999.99") }));
+  prisma.vehiculo.findFirst = mock.fn(async () => ({ ...vehiculo, dailyPrice: new Prisma.Decimal("99999999.99") }));
   assert.equal((await crear()).status, 400);
 });
 
