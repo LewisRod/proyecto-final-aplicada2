@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
@@ -36,7 +36,7 @@ export default function AdminPerfil() {
 
   return (
     <SafeAreaView style={s.screen} edges={["top"]}>
-      <View style={s.contenido}>
+      <ScrollView contentContainerStyle={s.contenido}>
         <View style={s.cabecera}>
           <View style={s.avatar}>
             {avatarUrl && !fotoFallida ? (
@@ -77,7 +77,7 @@ export default function AdminPerfil() {
           <Ionicons name="log-out-outline" size={18} color={colors.destructive} />
           <Text style={s.salirText}>Cerrar sesión</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

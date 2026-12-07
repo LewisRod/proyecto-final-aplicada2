@@ -21,7 +21,7 @@ import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { deleteAvatar, getProfile, updateProfile, uploadAvatar } from "../../../services/api";
 import useAuth from "../../../context/AuthContext";
 import { theme } from "../../../constants/Theme";
-import { soloDigitosTelefono, validarTelefono } from "../../../utils/validation.js";
+import { soloDigitosTelefono, validarNombre, validarTelefono } from "../../../utils/validation.js";
 
 function getInitials(name = "") {
   const parts = name.trim().split(/\s+/);
@@ -120,8 +120,9 @@ export default function EditProfile() {
   };
 
   const handleSave = () => {
-    if (!nombre.trim()) {
-      Alert.alert("Campo requerido", "El nombre completo es obligatorio.");
+    const errorNombre = validarNombre(nombre);
+    if (errorNombre) {
+      Alert.alert("Revisa el nombre", errorNombre);
       return;
     }
     const errorTelefono = validarTelefono(telefono);
