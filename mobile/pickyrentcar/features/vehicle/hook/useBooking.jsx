@@ -40,6 +40,9 @@ export function useBookingDetail(bookingId) {
     queryKey: ["booking", bookingId],
     queryFn: () => getBookingById(bookingId),
     enabled: !!bookingId,
+    // El estado cambia desde el panel del admin: siempre el dato fresco.
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 

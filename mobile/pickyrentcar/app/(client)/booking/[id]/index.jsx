@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -9,10 +10,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { theme } from "../../../../constants/Theme";
 import AppButton from "../../../../components/ui/AppButton";
 import { useBookingDetail } from "../../../../features/vehicle/hook/useBooking";
+import { cancelMyReservation } from "../../../../services/api";
 
 const {
   colors,
@@ -64,6 +68,17 @@ const ESTADOS = {
     etiqueta: "Cancelada",
     colores: status.cancelada,
     alerta: null,
+  },
+};
+
+// Pago ya reportado que el admin todavía no confirma ni rechaza.
+const ESTADO_PAGO_EN_REVISION = {
+  ...ESTADOS.pendientePago,
+  etiqueta: "Pago en revisión",
+  alerta: {
+    icono: "hourglass-top",
+    titulo: "Pago en revisión",
+    mensaje: "Recibimos tu pago. El equipo de PickyRentCar lo revisará y confirmará tu reserva.",
   },
 };
 
@@ -156,7 +171,17 @@ export default function ReservationDetail() {
         ? parametros.id[0]
         : parametros.id;
 
-    const { data: reservaApi, isLoading: cargando } = useBookingDetail(paramId);
+    const { data: reservaApi, isLoading: cargando, refetch } = useBookingDetail(paramId);
+    const queryClient = useQueryClient();
+    const [cancelando, setCancelando] = useState(false);
+
+    // Al volver a esta pantalla (p. ej. después de pagar) se pide de nuevo:
+    // el admin pudo confirmar o rechazar el pago mientras tanto.
+    useFocusEffect(
+        useCallback(() => {
+            refetch();
+        }, [refetch]),
+    );
 
     const limpiar = (valor) =>
         String(valor ?? "")
@@ -226,7 +251,46 @@ export default function ReservationDetail() {
     const claveEstado = String(reservaData.status || reservaData.estado || "")
         .toLowerCase()
         .replace(/\s+/g, "_");
-    const estado = ESTADOS[ALIAS_ESTADO[claveEstado]] || ESTADOS.pendiente;
+    const estadoBase = ESTADOS[ALIAS_ESTADO[claveEstado]] || ESTADOS.pendiente;
+    // Pagos del más reciente al más antiguo: si el último está pendiente,
+    // el cliente ya lo reportó y solo falta que el admin lo revise.
+    const ultimoPago = Array.isArray(reservaData.pagos) ? reservaData.pagos[0] : null;
+    const porPagar = estadoBase === ESTADOS.pendientePago;
+    const pagoEnRevision = porPagar && ultimoPago?.estado === "pendiente";
+    const estado = pagoEnRevision ? ESTADO_PAGO_EN_REVISION : estadoBase;
+    // Hasta que el pago esté confirmado no se ofrece reservar otro vehículo.
+    const procesoAbierto = estadoBase === ESTADOS.pendiente || porPagar;
+    // El API deja cancelar antes de confirmar el pago; con un pago en
+    // revisión se espera la respuesta del admin.
+    const puedeCancelar = procesoAbierto && !pagoEnRevision;
+
+    const cancelarReserva = () => {
+        Alert.alert(
+            "Cancelar reserva",
+            "Se liberan las fechas del vehículo. Esta acción no se puede deshacer.",
+            [
+                { text: "Volver", style: "cancel" },
+                {
+                    text: "Cancelar reserva",
+                    style: "destructive",
+                    onPress: async () => {
+                        setCancelando(true);
+                        try {
+                            await cancelMyReservation(reservaData.id);
+                            ["bookings", ["booking", paramId], "vehicles"].forEach((clave) =>
+                                queryClient.invalidateQueries({ queryKey: Array.isArray(clave) ? clave : [clave] }),
+                            );
+                            await refetch();
+                        } catch (e) {
+                            Alert.alert("No se pudo cancelar", e?.message || "Inténtalo de nuevo.");
+                        } finally {
+                            setCancelando(false);
+                        }
+                    },
+                },
+            ],
+        );
+    };
 
     const fechaInicio = reservaData.startDate || reservaData.fechaInicio;
     const fechaFin = reservaData.endDate || reservaData.fechaFin;
@@ -393,17 +457,34 @@ export default function ReservationDetail() {
                 <Text style={s.totalValor}>{reserva.total}</Text>
             </View>
 
-                        {estado === ESTADOS.pendientePago && (
-          <AppButton
-               title="Reportar pago"
-               onAction={() => router.push(`/(client)/payment/${reservaData.id}`)}
-           />
-           )}
+            {porPagar && !pagoEnRevision && (
+                <AppButton
+                    title="Reportar pago"
+                    onAction={() => router.push(`/(client)/payment/${reservaData.id}`)}
+                />
+            )}
 
-            <AppButton
-                title="Reservar otro vehículo"
-                onAction={() => router.navigate("/(client)/(tabs)/vehicle")}
-            />
+            {!procesoAbierto && (
+                <AppButton
+                    title="Reservar otro vehículo"
+                    onAction={() => router.navigate("/(client)/(tabs)/vehicle")}
+                />
+            )}
+
+            {puedeCancelar && (
+                <TouchableOpacity
+                    style={s.botonCancelar}
+                    activeOpacity={0.7}
+                    onPress={cancelarReserva}
+                    disabled={cancelando}
+                >
+                    {cancelando ? (
+                        <ActivityIndicator color={status.cancelada.text} />
+                    ) : (
+                        <Text style={s.textoCancelar}>Cancelar reserva</Text>
+                    )}
+                </TouchableOpacity>
+            )}
             </View>
         </ScrollView>
         </SafeAreaView>
@@ -411,6 +492,17 @@ export default function ReservationDetail() {
 }
 
 const s = StyleSheet.create({
+  botonCancelar: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.lg,
+  },
+  textoCancelar: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: status.cancelada.text,
+  },
   contenedor: { flex: 1, backgroundColor: colors.sidebar },
   centrado: {
     flex: 1,
