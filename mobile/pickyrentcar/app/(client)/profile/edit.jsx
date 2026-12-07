@@ -20,6 +20,7 @@ import * as ImagePicker from "expo-image-picker";
 import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { deleteAvatar, getProfile, updateProfile, uploadAvatar } from "../../../services/api";
 import useAuth from "../../../context/AuthContext";
+import useAvisoSinGuardar from "../../../features/profile/useAvisoSinGuardar";
 import { theme } from "../../../constants/Theme";
 import { soloDigitosTelefono, validarNombre, validarTelefono } from "../../../utils/validation.js";
 
@@ -85,6 +86,7 @@ export default function EditProfile() {
     nombre.trim() !== original.nombre ||
     telefono.trim() !== original.telefono ||
     foto !== undefined;
+  const salirSinAvisar = useAvisoSinGuardar(hasChanges);
 
   const elegirFoto = async () => {
     const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -155,6 +157,7 @@ export default function EditProfile() {
       if (foto !== undefined && avatarUrl && avatarUrl !== nuevaFoto) {
         deleteAvatar(avatarUrl).catch(() => {});
       }
+      salirSinAvisar();
       router.back();
     } catch (err) {
       Alert.alert("Error", err?.message || "No se pudieron guardar los cambios.");
