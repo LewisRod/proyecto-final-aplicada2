@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import { theme } from "../../../constants/Theme.js";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
 import AppCardCar from "../../../components/ui/AppCardCar";
@@ -37,6 +37,17 @@ export default function Vehicle() {
     categoria: "",
     favoritos: false,
   });
+
+  // Fechas elegidas en el Home (o vacías para quitar el filtro).
+  const params = useLocalSearchParams();
+  useEffect(() => {
+    if (params.fechaInicio === undefined && params.fechaFinal === undefined) return;
+    setFilter((prev) => ({
+      ...prev,
+      fechaInicio: String(params.fechaInicio ?? ""),
+      fechaFinal: String(params.fechaFinal ?? ""),
+    }));
+  }, [params.fechaInicio, params.fechaFinal]);
 
   const { vehicles, isLoadingVehicles } = useVehicle(null, filter);
   const { vehicles: allVehicles } = useVehicle(null, {});
