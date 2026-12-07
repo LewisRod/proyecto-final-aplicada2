@@ -68,7 +68,9 @@ export default function AdminPerfil() {
           onAction={() => router.push("/(admin)/editar-perfil")}
         />
         <Text style={s.nota}>
-          Para crear o editar vehículos, ver reportes y clientes, usa el panel web.
+          {user?.rol === "superadmin"
+            ? "Para ver todos los usuarios del sistema y cambiar sus roles, usa el panel web."
+            : "Para crear o editar vehículos, ver reportes y clientes, usa el panel web."}
         </Text>
         <TouchableOpacity
           style={s.salir}
