@@ -16,7 +16,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getProfile, updateProfile } from "../../../services/api";
+import * as ImagePicker from "expo-image-picker";
+import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
+import { deleteAvatar, getProfile, updateProfile, uploadAvatar } from "../../../services/api";
 import useAuth from "../../../context/AuthContext";
 import { theme } from "../../../constants/Theme";
 
@@ -39,6 +41,8 @@ export default function EditProfile() {
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(null);
+  // foto: undefined = sin cambios, null = quitarla, objeto = nueva del teléfono.
+  const [foto, setFoto] = useState(undefined);
   // Valores guardados en el servidor, para saber si hay cambios sin guardar.
   const [original, setOriginal] = useState({ nombre: "", telefono: "" });
 
@@ -75,8 +79,44 @@ export default function EditProfile() {
     setReloadKey((k) => k + 1);
   };
 
+  const vista = foto === undefined ? avatarUrl : foto?.uri ?? null;
   const hasChanges =
-    nombre.trim() !== original.nombre || telefono.trim() !== original.telefono;
+    nombre.trim() !== original.nombre ||
+    telefono.trim() !== original.telefono ||
+    foto !== undefined;
+
+  const elegirFoto = async () => {
+    const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permiso.granted) {
+      Alert.alert("Permiso necesario", "Permite el acceso a tus fotos para cambiar la foto de perfil.");
+      return;
+    }
+    const resultado = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+    });
+    if (resultado.canceled || !resultado.assets?.[0]) return;
+    // El API acepta hasta 2 MB: para un avatar basta 512 px en JPEG.
+    try {
+      const reducida = await manipulateAsync(
+        resultado.assets[0].uri,
+        [{ resize: { width: 512, height: 512 } }],
+        { compress: 0.8, format: SaveFormat.JPEG },
+      );
+      setFoto({ uri: reducida.uri, mimeType: "image/jpeg", fileName: "avatar.jpg" });
+    } catch {
+      Alert.alert("No se pudo usar la foto", "Prueba con otra imagen.");
+    }
+  };
+
+  const opcionesFoto = () => {
+    const botones = [{ text: "Elegir de la galería", onPress: elegirFoto }];
+    if (vista) botones.push({ text: "Quitar foto", style: "destructive", onPress: () => setFoto(null) });
+    botones.push({ text: "Cancelar", style: "cancel" });
+    Alert.alert("Foto de perfil", undefined, botones);
+  };
 
   const handleSave = () => {
     if (!nombre.trim()) {
@@ -90,13 +130,24 @@ export default function EditProfile() {
     setConfirmVisible(false);
     setSaving(true);
     try {
-      const data = await updateProfile({
+      const cambios = {
         nombre: nombre.trim(),
         // Vacío borra el teléfono.
         telefono: telefono.trim() || null,
-      });
-      // Que el resto de la app (p. ej. el saludo de las pestañas) vea el nombre nuevo.
-      await updateUser({ nombre: data?.usuario?.nombre ?? nombre.trim() });
+      };
+      // La foto se sube solo al guardar, así no quedan fotos sin usar.
+      if (foto) cambios.avatarUrl = (await uploadAvatar(foto)).url;
+      else if (foto === null) cambios.avatarUrl = null;
+
+      const data = await updateProfile(cambios);
+      const nuevaFoto = data?.usuario?.avatarUrl ?? cambios.avatarUrl ?? avatarUrl;
+      // Que el resto de la app (p. ej. el saludo de las pestañas) vea los datos nuevos.
+      await updateUser({ nombre: data?.usuario?.nombre ?? nombre.trim(), avatarUrl: nuevaFoto });
+
+      // La foto anterior ya no se usa: se borra (si falla, no importa).
+      if (foto !== undefined && avatarUrl && avatarUrl !== nuevaFoto) {
+        deleteAvatar(avatarUrl).catch(() => {});
+      }
       router.back();
     } catch (err) {
       Alert.alert("Error", err?.message || "No se pudieron guardar los cambios.");
@@ -147,15 +198,26 @@ export default function EditProfile() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={s.avatarSection}>
-            <View style={s.avatarCircle}>
-              {avatarUrl ? (
-                <Image source={{ uri: avatarUrl }} style={s.avatarImg} />
-              ) : (
-                <Text style={s.avatarInitials}>{getInitials(nombre)}</Text>
-              )}
+          <TouchableOpacity
+            style={s.avatarSection}
+            onPress={opcionesFoto}
+            activeOpacity={0.85}
+            disabled={saving}
+          >
+            <View>
+              <View style={s.avatarCircle}>
+                {vista ? (
+                  <Image source={{ uri: vista }} style={s.avatarImg} />
+                ) : (
+                  <Text style={s.avatarInitials}>{getInitials(nombre)}</Text>
+                )}
+              </View>
+              <View style={s.cameraBadge}>
+                <Ionicons name="camera" size={15} color="#FFFFFF" />
+              </View>
             </View>
-          </View>
+            <Text style={s.changePhotoText}>Cambiar foto</Text>
+          </TouchableOpacity>
 
           <Field
             label="NOMBRE COMPLETO"
@@ -299,6 +361,20 @@ const s = StyleSheet.create({
   },
   avatarImg: { width: 96, height: 96, borderRadius: 48 },
   avatarInitials: { fontSize: 32, fontWeight: "700", color: "#FFFFFF" },
+  cameraBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: theme.colors.primary,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  changePhotoText: { fontSize: 13, fontWeight: "600", color: theme.colors.primary },
   fieldWrap: { gap: 6 },
   fieldLabel: {
     fontSize: 11,
