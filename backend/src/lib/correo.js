@@ -1,18 +1,28 @@
-// Envío de correos por SMTP (nodemailer). Configurado para Gmail con una
-// "contraseña de aplicación" (no la contraseña normal de la cuenta).
+// Envío de correos. Dos formas:
+//
+// 1. API HTTPS de Brevo (la que se usa en Railway, que bloquea los puertos SMTP
+//    en los planes Free/Hobby). Se activa con BREVO_API_KEY.
+// 2. SMTP con nodemailer (Gmail con "contraseña de aplicación", Brevo SMTP...).
+//    Se usa si no hay BREVO_API_KEY.
 //
 // .env:
+//   BREVO_API_KEY=xkeysib-...            (clave API de Brevo, no la clave SMTP)
 //   SMTP_HOST=smtp.gmail.com
 //   SMTP_PORT=465
 //   SMTP_USER=cuenta@gmail.com
 //   SMTP_PASS=contraseña de aplicación de 16 letras
-//   CORREO_REMITENTE="PickyRentCar <cuenta@gmail.com>"
+//   CORREO_REMITENTE="PickyRentCar <cuenta@gmail.com>"  (con Brevo: un remitente verificado)
 import nodemailer from "nodemailer";
+
+const BREVO_URL = "https://api.brevo.com/v3";
 
 let transporte = null;
 
+const claveBrevo = () => process.env.BREVO_API_KEY?.trim() || "";
+const smtpConfigurado = () => Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+
 export function correoConfigurado() {
-  return Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+  return Boolean(claveBrevo()) || smtpConfigurado();
 }
 
 function obtenerTransporte() {
@@ -28,16 +38,59 @@ function obtenerTransporte() {
   return transporte;
 }
 
-/** Envía un correo. Lanza un error si el servidor SMTP lo rechaza. */
+/** "PickyRentCar <hola@x.com>" -> { name, email }. */
+export function separarRemitente(remitente) {
+  const coincide = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(remitente || "");
+  if (coincide) {
+    const nombre = coincide[1].trim();
+    return nombre ? { name: nombre, email: coincide[2].trim() } : { email: coincide[2].trim() };
+  }
+  return { email: String(remitente || "").trim() };
+}
+
+async function llamarBrevo(ruta, opciones = {}) {
+  const respuesta = await fetch(`${BREVO_URL}${ruta}`, {
+    ...opciones,
+    headers: { accept: "application/json", "content-type": "application/json", "api-key": claveBrevo() },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!respuesta.ok) {
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    throw new Error(`Brevo respondió ${respuesta.status}: ${cuerpo.message || respuesta.statusText}`);
+  }
+  return respuesta.json().catch(() => ({}));
+}
+
+/** Envía un correo. Lanza un error si el servicio de correo lo rechaza. */
 export async function enviarCorreo({ para, asunto, texto, html }) {
   if (!correoConfigurado()) throw new Error("El envío de correos no está configurado");
   const remitente = process.env.CORREO_REMITENTE || `PickyRentCar <${process.env.SMTP_USER}>`;
+
+  if (claveBrevo()) {
+    await llamarBrevo("/smtp/email", {
+      method: "POST",
+      body: JSON.stringify({
+        sender: separarRemitente(remitente),
+        to: [{ email: para }],
+        subject: asunto,
+        textContent: texto,
+        htmlContent: html,
+      }),
+    });
+    return;
+  }
+
   await obtenerTransporte().sendMail({ from: remitente, to: para, subject: asunto, text: texto, html });
 }
 
-/** Comprueba usuario y contraseña SMTP sin enviar nada. */
+/** Comprueba las credenciales (clave API o usuario y contraseña SMTP) sin enviar nada. */
 export async function verificarConexionCorreo() {
+  if (claveBrevo()) {
+    await llamarBrevo("/account");
+    return "API de Brevo";
+  }
   await obtenerTransporte().verify();
+  return "SMTP";
 }
 
 const escapar = (valor) =>
