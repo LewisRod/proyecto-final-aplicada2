@@ -128,7 +128,6 @@ export default function Reserve() {
       setFechaFin(null);
     }
     // Solo al llegar las fechas ocupadas.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ocupadas]);
 
   const scrollRef = useRef(null);
