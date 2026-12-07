@@ -104,3 +104,25 @@ test("fechas ocupadas: solo rangos vigentes y sin datos de clientes", async () =
   prisma.vehiculo.findFirst = mock.fn(async () => null);
   assert.equal((await get(`/catalogo/vehiculos/${ID}/reservas`)).status, 404);
 });
+
+test("el catálogo es público: sin token o con token inválido responde como visitante", async () => {
+  for (const headers of [{}, { Authorization: "Bearer no-es-un-jwt" }]) {
+    prisma.vehiculo.findMany = mock.fn(async () => [{ id: ID, nombre: "Auto" }]);
+    const r = await fetch(`${base}/catalogo/vehiculos?favoritos=true`, { headers });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), [{ id: ID, nombre: "Auto", esFavorito: false }]);
+    const { where, select } = prisma.vehiculo.findMany.mock.calls[0].arguments[0];
+    // Sin sesión no se filtra ni se consulta ningún favorito.
+    assert.equal(where.favoritos, undefined);
+    assert.equal(select.favoritos, undefined);
+  }
+  assert.equal((await fetch(`${base}/catalogo/vehiculos/${ID}/reservas`)).status, 200);
+});
+
+test("con sesión marca los favoritos del usuario", async () => {
+  prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, favoritos: [{ id: "f" }] }));
+  const r = await get(`/catalogo/vehiculos/${ID}`);
+  assert.equal(r.body.esFavorito, true);
+  const { select } = prisma.vehiculo.findFirst.mock.calls[0].arguments[0];
+  assert.equal(select.favoritos.where.userId, "11111111-1111-4111-8111-111111111111");
+});

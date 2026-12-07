@@ -11,6 +11,7 @@ import {
   entregarReserva,
   finalizarReserva,
 } from "../controllers/reservas.controller.js";
+import { datosPagoDeMiReserva } from "../controllers/banco.controller.js";
 import { verificarToken, soloAdmin, soloCliente } from "../middlewares/auth.middleware.js";
 
 const router = Router();
@@ -21,6 +22,7 @@ router.post("/", soloCliente, crearReserva);
 router.get("/mis-reservas", soloCliente, listarMisReservas);
 router.get("/mis-reservas/:id", soloCliente, obtenerMiReserva);
 router.put("/mis-reservas/:id/cancelar", soloCliente, cancelarMiReserva);
+router.get("/mis-reservas/:id/datos-pago", soloCliente, datosPagoDeMiReserva);
 router.get("/", soloAdmin, listarReservas);
 router.get("/:id", soloAdmin, obtenerReserva);
 router.put("/:id/aceptar", soloAdmin, aceptarReserva);

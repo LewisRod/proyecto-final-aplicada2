@@ -56,6 +56,23 @@ export const verificarToken = async (req, res, next) => {
   next();
 };
 
+/**
+ * Para rutas públicas que muestran algo extra con sesión (p. ej. favoritos en
+ * el catálogo). Sin token, o con uno inválido o vencido, sigue como visitante
+ * (req.usuario queda sin definir) en vez de responder 401.
+ */
+export const tokenOpcional = (req, res, next) => {
+  if (!req.headers["authorization"]) return next();
+  const comoVisitante = {
+    status: () => comoVisitante,
+    json: () => {
+      delete req.usuario;
+      next();
+    },
+  };
+  verificarToken(req, comoVisitante, next).catch(next);
+};
+
 const exigirRol = (rol, mensaje) => (req, res, next) => {
   if (req.usuario?.rol !== rol) {
     return res.status(403).json({ error: mensaje });

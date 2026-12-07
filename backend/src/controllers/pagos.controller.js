@@ -29,6 +29,7 @@ export const listarPagos = async (req, res) => {
         },
       },
     },
+    orderBy: { createdAt: "desc" },
   });
   res.json(pagos);
 };

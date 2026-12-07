@@ -10,14 +10,16 @@ const convertirFecha = (valor) => {
   return Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor ? null : fecha;
 };
 
-// Marca si el usuario autenticado tiene el vehículo en favoritos.
-const selectEsFavorito = (usuarioId) => ({
-  favoritos: { where: { userId: usuarioId }, select: { id: true }, take: 1 },
-});
+// Marca si el usuario autenticado tiene el vehículo en favoritos. Sin sesión
+// no se consulta (un where con userId undefined traería todos los favoritos).
+const selectEsFavorito = (usuarioId) =>
+  usuarioId
+    ? { favoritos: { where: { userId: usuarioId }, select: { id: true }, take: 1 } }
+    : {};
 
 const conEsFavorito = ({ favoritos, ...vehiculo }) => ({
   ...vehiculo,
-  esFavorito: favoritos.length > 0,
+  esFavorito: Boolean(favoritos?.length),
 });
 
 const ERROR_FECHAS = "Las fechas deben ser válidas y tener formato AAAA-MM-DD.";
@@ -128,7 +130,7 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
-                ...selectEsFavorito(req.usuario.id),
+                ...selectEsFavorito(req.usuario?.id),
             }
         });
 
@@ -162,7 +164,7 @@ export const obtenerDetalleVehiculo = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
-                ...selectEsFavorito(req.usuario.id)
+                ...selectEsFavorito(req.usuario?.id)
             }
         });
         if (!vehiculo) {
