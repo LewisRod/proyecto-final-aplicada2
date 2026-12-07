@@ -61,19 +61,30 @@ test("favoritos solo filtra con true o 1", async () => {
 
 test("el catálogo y el detalle indican esFavorito del usuario autenticado", async () => {
   prisma.vehiculo.findMany = mock.fn(async () => [
-    { id: "a", favoritos: [{ id: "f1" }] },
-    { id: "b", favoritos: [] },
+    { id: "a", favoritos: [{ id: "f1" }], createdBy: { nombreEmpresa: "Rent Macorís" } },
+    { id: "b", favoritos: [], createdBy: null },
   ]);
   const lista = await get("/catalogo/vehiculos");
-  assert.deepEqual(lista.body, [{ id: "a", esFavorito: true }, { id: "b", esFavorito: false }]);
+  // La empresa del dueño sale como texto; no se expone el usuario.
+  assert.deepEqual(lista.body, [
+    { id: "a", empresa: "Rent Macorís", esFavorito: true },
+    { id: "b", empresa: null, esFavorito: false },
+  ]);
+  assert.deepEqual(prisma.vehiculo.findMany.mock.calls[0].arguments[0].select.createdBy, {
+    select: { nombreEmpresa: true },
+  });
   assert.equal(
     prisma.vehiculo.findMany.mock.calls[0].arguments[0].select.favoritos.where.userId,
     "11111111-1111-4111-8111-111111111111",
   );
 
-  prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, favoritos: [{ id: "f1" }] }));
+  prisma.vehiculo.findFirst = mock.fn(async () => ({
+    id: ID,
+    favoritos: [{ id: "f1" }],
+    createdBy: { nombreEmpresa: "Rent Macorís" },
+  }));
   const detalle = await get(`/catalogo/vehiculos/${ID}`);
-  assert.deepEqual(detalle.body, { id: ID, esFavorito: true });
+  assert.deepEqual(detalle.body, { id: ID, empresa: "Rent Macorís", esFavorito: true });
 });
 
 test("id que no es UUID responde 400 en detalle, disponibilidad y fechas ocupadas", async () => {
@@ -110,7 +121,7 @@ test("el catálogo es público: sin token o con token inválido responde como vi
     prisma.vehiculo.findMany = mock.fn(async () => [{ id: ID, nombre: "Auto" }]);
     const r = await fetch(`${base}/catalogo/vehiculos?favoritos=true`, { headers });
     assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), [{ id: ID, nombre: "Auto", esFavorito: false }]);
+    assert.deepEqual(await r.json(), [{ id: ID, nombre: "Auto", empresa: null, esFavorito: false }]);
     const { where, select } = prisma.vehiculo.findMany.mock.calls[0].arguments[0];
     // Sin sesión no se filtra ni se consulta ningún favorito.
     assert.equal(where.favoritos, undefined);

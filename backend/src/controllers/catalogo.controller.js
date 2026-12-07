@@ -17,8 +17,12 @@ const selectEsFavorito = (usuarioId) =>
     ? { favoritos: { where: { userId: usuarioId }, select: { id: true }, take: 1 } }
     : {};
 
-const conEsFavorito = ({ favoritos, ...vehiculo }) => ({
+// Nombre de la empresa dueña del vehículo (null si el admin no lo configuró).
+const selectEmpresa = { createdBy: { select: { nombreEmpresa: true } } };
+
+const conEsFavorito = ({ favoritos, createdBy, ...vehiculo }) => ({
   ...vehiculo,
+  empresa: createdBy?.nombreEmpresa ?? null,
   esFavorito: Boolean(favoritos?.length),
 });
 
@@ -130,6 +134,7 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
+                ...selectEmpresa,
                 ...selectEsFavorito(req.usuario?.id),
             }
         });
@@ -164,6 +169,7 @@ export const obtenerDetalleVehiculo = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
+                ...selectEmpresa,
                 ...selectEsFavorito(req.usuario?.id)
             }
         });

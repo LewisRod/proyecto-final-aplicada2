@@ -66,9 +66,16 @@ test("valida y limpia los datos bancarios", async () => {
   assert.deepEqual(where, { id: ADMIN });
   assert.deepEqual(data, { banco: "Popular", numeroCuenta: null, tipoCuenta: "Corriente" });
 
-  for (const body of [{ tipoCuenta: "Nomina" }, { banco: "x".repeat(81) }, { numeroCuenta: 5 }, {}]) {
+  for (const body of [{ tipoCuenta: "Nomina" }, { banco: "x".repeat(81) }, { numeroCuenta: 5 }, { nombreEmpresa: "x".repeat(101) }, {}]) {
     assert.equal((await pedir("/cuenta/banco", { metodo: "PUT", body })).status, 400, JSON.stringify(body));
   }
+});
+
+test("el admin pone o quita el nombre de su empresa", async () => {
+  await pedir("/cuenta/banco", { metodo: "PUT", body: { nombreEmpresa: "  Rent Macorís  " } });
+  assert.deepEqual(prisma.usuario.update.mock.calls[0].arguments[0].data, { nombreEmpresa: "Rent Macorís" });
+  await pedir("/cuenta/banco", { metodo: "PUT", body: { nombreEmpresa: "" } });
+  assert.deepEqual(prisma.usuario.update.mock.calls[1].arguments[0].data, { nombreEmpresa: null });
 });
 
 test("el cliente ve los datos del dueño solo de su reserva por pagar", async () => {

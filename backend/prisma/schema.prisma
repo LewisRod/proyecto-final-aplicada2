@@ -89,6 +89,9 @@ model Usuario {
   telefono  String? @map("phone")
   avatarUrl String? @map("avatar_url")
 
+  /// Empresa del dueño de flota: aparece en el catálogo junto a sus vehículos.
+  nombreEmpresa String? @map("nombre_empresa")
+
   /// Datos bancarios del dueño de flota (los ven sus clientes al pagar).
   banco         String?
   tipoCuenta    String? @map("tipo_cuenta")

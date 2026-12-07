@@ -1,10 +1,17 @@
 import prisma from "../db.js";
 import { errorPeticion } from "../utils/transacciones.js";
 
-// Datos bancarios del dueño de flota: sus clientes los ven al pagar por transferencia.
-const datosBancarios = { banco: true, tipoCuenta: true, numeroCuenta: true, titularCuenta: true };
+// Datos del negocio del dueño de flota: el nombre de su empresa (sale en el
+// catálogo) y la cuenta que sus clientes ven al pagar por transferencia.
+const datosBancarios = {
+  nombreEmpresa: true,
+  banco: true,
+  tipoCuenta: true,
+  numeroCuenta: true,
+  titularCuenta: true,
+};
 
-const CAMPOS = { banco: 80, titularCuenta: 120, numeroCuenta: 40 };
+const CAMPOS = { nombreEmpresa: 100, banco: 80, titularCuenta: 120, numeroCuenta: 40 };
 const TIPOS_CUENTA = ["Ahorros", "Corriente"];
 
 /** GET /cuenta/banco (admin) */

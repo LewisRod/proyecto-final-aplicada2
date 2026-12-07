@@ -163,6 +163,11 @@ export const aprobarSolicitud = async (req, res) => {
         ...(!solicitud.usuario.telefono && solicitud.telefono && { telefono: solicitud.telefono }),
       },
     });
+    // El negocio de la solicitud pasa a ser el nombre de su empresa (si no tenía uno).
+    await tx.usuario.updateMany({
+      where: { id: solicitud.usuarioId, nombreEmpresa: null },
+      data: { nombreEmpresa: solicitud.nombreNegocio },
+    });
     return tx.solicitudAdmin.update({
       where: { id: solicitud.id },
       data: { estado: "aprobada", revisadoPorId: req.usuario.id, revisadoAt: new Date() },
@@ -255,6 +260,17 @@ export const cambiarRol = async (req, res) => {
         data: { status: "maintenance" },
       }));
     } else {
+      const pendiente = await tx.solicitudAdmin.findFirst({
+        where: { usuarioId: usuario.id, estado: "pendiente" },
+        orderBy: { createdAt: "desc" },
+        select: { nombreNegocio: true },
+      });
+      if (pendiente) {
+        await tx.usuario.updateMany({
+          where: { id: usuario.id, nombreEmpresa: null },
+          data: { nombreEmpresa: pendiente.nombreNegocio },
+        });
+      }
       await tx.solicitudAdmin.updateMany({
         where: { usuarioId: usuario.id, estado: "pendiente" },
         data: { estado: "aprobada", revisadoPorId: req.usuario.id, revisadoAt: new Date() },
