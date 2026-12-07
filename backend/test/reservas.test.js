@@ -274,7 +274,7 @@ test("flujo completo: crear, aceptar, reportar pago y confirmar", async () => {
   prisma.pago.update = mock.fn(async ({ data }) => (pago = { ...pago, ...data }));
 
   assert.equal((await crear()).status, 201);
-  const reporte = { reservationId: reservaId, metodoPago: "Transferencia", monto: 1 };
+  const reporte = { reservationId: reservaId, metodoPago: "Transferencia", monto: 1, comprobantePath: `${clienteId}/${reservaId}/c.png` };
   assert.equal((await peticion("/pagos", { metodo: "POST", body: reporte })).status, 400);
   assert.equal((await aceptar()).status, 200);
   const pagoCreado = await peticion("/pagos", { metodo: "POST", body: reporte });
@@ -430,6 +430,9 @@ test("valida referencia, notas y que el comprobante sea del cliente y de esa res
     metodo: "POST",
     body: { reservationId: reservaId, metodoPago: "Transferencia", ...extra },
   });
+  const sinComprobante = await pagar({ referencia: "123" });
+  assert.equal(sinComprobante.status, 400);
+  assert.match(sinComprobante.body.error, /comprobante/);
   assert.equal((await pagar({ referencia: { a: 1 } })).status, 400);
   assert.equal((await pagar({ notas: "x".repeat(1001) })).status, 400);
   assert.equal((await pagar({ comprobantePath: `${otroId}/${reservaId}/a.png` })).status, 400);

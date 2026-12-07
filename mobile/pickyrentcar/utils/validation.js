@@ -43,3 +43,20 @@ export const juntarErrores = (errores) => {
   const hay = Object.entries(errores).filter(([, mensaje]) => mensaje);
   return hay.length ? Object.fromEntries(hay) : null;
 };
+
+/**
+ * Teléfono como se pide al reservar: solo dígitos, 10 en total (809/829/849 + 7).
+ * Acepta lo guardado antes con formato ("809-555-0101", "+1 809 …").
+ */
+export const soloDigitosTelefono = (texto) => {
+  let digitos = String(texto ?? "").replace(/\D/g, "");
+  if (digitos.length === 11 && digitos.startsWith("1")) digitos = digitos.slice(1);
+  return digitos.slice(0, 10);
+};
+
+/** Vacío vale (quita el teléfono); si hay algo, deben ser 10 dígitos. */
+export const validarTelefono = (telefono) => {
+  const digitos = String(telefono ?? "");
+  if (!digitos) return null;
+  return digitos.length === 10 ? null : "El teléfono debe tener 10 dígitos.";
+};

@@ -203,6 +203,18 @@ export const getBookingById = async (id) => {
 };
 
 //Payments
+// Datos bancarios del dueño del vehículo (solo si la reserva está por pagar).
+export const getPaymentDetails = (reservationId) =>
+  request(`/reservas/mis-reservas/${reservationId}/datos-pago`, { method: "GET", isAuth: true });
+
+// El cliente cancela su reserva (antes de que el pago quede confirmado).
+export const cancelMyReservation = (reservationId) =>
+  request(`/reservas/mis-reservas/${reservationId}/cancelar`, { method: "PUT", isAuth: true });
+
+// Envía el correo con el enlace para restablecer la contraseña.
+export const requestPasswordReset = (email) =>
+  request("/auth/recuperar", { method: "POST", isAuth: false, body: { email } });
+
 export const getMyPayments = () => {
   return request("/pagos/mis-pagos", { method: "GET", isAuth: true });
 };
@@ -221,32 +233,42 @@ export const reportPayment = (form) => {
   });
 };
 
-export const uploadReceipt = async ({ reservationId, archivo }) => {
+// Sube un FormData con archivos del teléfono ({ uri, name, type }).
+// Con XMLHttpRequest y no con fetch: en Expo SDK 58 el fetch global es
+// expo/fetch, que no admite archivos { uri, name, type } en FormData (falla
+// antes de enviar). XHR de React Native sí los lee del teléfono.
+const subirFormulario = async (path, form) => {
   const token = await AsyncStorage.getItem("token");
-  const formData = new FormData();
-  formData.append("reservationId", reservationId);
-  formData.append("archivo", {
-    uri: archivo.uri,
-    name: archivo.name,
-    type: archivo.type,
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}${path}`);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.timeout = 60000;
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      if (xhr.status === 401) onUnauthorized?.();
+      const error = new Error(data?.error || `Error del servidor (${xhr.status})`);
+      error.status = xhr.status;
+      reject(error);
+    };
+    xhr.onerror = () => reject(new Error("No se pudo conectar con el servidor."));
+    xhr.ontimeout = () => reject(new Error("La subida tardó demasiado. Inténtalo de nuevo."));
+    // Sin Content-Type: XHR pone el boundary del multipart.
+    xhr.send(form);
   });
+};
 
-  let res;
-  try {
-    res = await fetch(`${API_URL}/archivos/comprobantes`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-  } catch {
-    throw new Error("No se pudo conectar con el servidor.");
-  }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.error || `Error del servidor (${res.status})`);
-  }
-  return data;
+// Sube el comprobante de una transferencia (multipart) → { path }.
+export const uploadReceipt = ({ reservationId, archivo }) => {
+  const form = new FormData();
+  form.append("reservationId", reservationId);
+  form.append("archivo", { uri: archivo.uri, name: archivo.name, type: archivo.type });
+  return subirFormulario("/archivos/comprobantes", form);
 };
 // ---------------------------------------------------------------------------
 // Administrador (rol admin o superadmin)
@@ -282,36 +304,11 @@ export const getCurrentAccount = () => request("/auth/session", { method: "GET",
 export const updateAccount = (data) => request("/cuenta", { method: "PUT", isAuth: true, body: data });
 
 // Sube una foto de perfil (multipart, campo "archivo") → { url }.
-// Con XMLHttpRequest y no con fetch: en Expo SDK 58 el fetch global es
-// expo/fetch, que no admite archivos { uri, name, type } en FormData (falla
-// antes de enviar). XHR de React Native sí los lee del teléfono.
-export const uploadAvatar = async ({ uri, mimeType, fileName }) => {
-  const token = await AsyncStorage.getItem("token");
+export const uploadAvatar = ({ uri, mimeType, fileName }) => {
   const tipo = mimeType || "image/jpeg";
   const form = new FormData();
   form.append("archivo", { uri, type: tipo, name: fileName || `avatar.${tipo.split("/")[1] || "jpg"}` });
-
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API_URL}/archivos/avatar`);
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.timeout = 60000;
-    xhr.onload = () => {
-      let data = {};
-      try {
-        data = JSON.parse(xhr.responseText || "{}");
-      } catch {}
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
-      if (xhr.status === 401) onUnauthorized?.();
-      const error = new Error(data?.error || `Error del servidor (${xhr.status})`);
-      error.status = xhr.status;
-      reject(error);
-    };
-    xhr.onerror = () => reject(new Error("No se pudo conectar con el servidor."));
-    xhr.ontimeout = () => reject(new Error("La subida tardó demasiado. Inténtalo de nuevo."));
-    // Sin Content-Type: XHR pone el boundary del multipart.
-    xhr.send(form);
-  });
+  return subirFormulario("/archivos/avatar", form);
 };
 
 // Borra del almacenamiento una foto de perfil anterior (solo propias).

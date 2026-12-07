@@ -77,6 +77,10 @@ export const registrarPago = async (req, res) => {
   const referencia = textoOpcional(req.body.referencia, "referencia", 100);
   const notas = textoOpcional(req.body.notas, "notas", 1000);
   const comprobantePath = textoOpcional(req.body.comprobantePath, "comprobantePath", 300);
+  // Una transferencia se revisa contra su comprobante: sin él no se reporta.
+  if (metodoPago === "Transferencia" && !comprobantePath) {
+    throw errorPeticion(400, "Adjunta el comprobante de la transferencia");
+  }
   // Solo un comprobante subido por este cliente para esta reserva
   // (POST /archivos/comprobantes guarda en {cliente}/{reserva}/...).
   if (

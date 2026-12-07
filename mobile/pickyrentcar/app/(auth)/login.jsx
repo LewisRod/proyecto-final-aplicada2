@@ -112,6 +112,13 @@ export default function Login() {
               error={fieldErrors?.password}
               onChangeText={cambiar("password")}
             />
+
+            <Link
+              href={{ pathname: "/(auth)/recuperar", params: { email: form.email } }}
+              asChild
+            >
+              <Text style={s.forgotLink}>¿Olvidaste tu contraseña?</Text>
+            </Link>
           </View>
 
           {sessionNotice && !displayError && (
@@ -292,6 +299,16 @@ const s = StyleSheet.create({
     fontFamily: fontFamily.sans,
     fontSize: fontSize.sm,
     color: colors.mutedForeground,
+  },
+
+  forgotLink: {
+    alignSelf: "flex-end",
+    marginTop: -spacing[2],
+    paddingVertical: spacing[1],
+    fontFamily: fontFamily.sans,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.sky600,
   },
 
   registerLink: {

@@ -21,6 +21,7 @@ import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { deleteAvatar, getProfile, updateProfile, uploadAvatar } from "../../../services/api";
 import useAuth from "../../../context/AuthContext";
 import { theme } from "../../../constants/Theme";
+import { soloDigitosTelefono, validarTelefono } from "../../../utils/validation.js";
 
 function getInitials(name = "") {
   const parts = name.trim().split(/\s+/);
@@ -59,9 +60,9 @@ export default function EditProfile() {
         if (!mounted) return;
         setNombre(u.nombre || "");
         setEmail(u.email || "");
-        setTelefono(u.telefono || "");
+        setTelefono(soloDigitosTelefono(u.telefono));
         setAvatarUrl(u.avatarUrl || null);
-        setOriginal({ nombre: u.nombre || "", telefono: u.telefono || "" });
+        setOriginal({ nombre: u.nombre || "", telefono: soloDigitosTelefono(u.telefono) });
       } catch (err) {
         if (mounted) setLoadError(err?.message || "No se pudo cargar tu perfil.");
       } finally {
@@ -121,6 +122,11 @@ export default function EditProfile() {
   const handleSave = () => {
     if (!nombre.trim()) {
       Alert.alert("Campo requerido", "El nombre completo es obligatorio.");
+      return;
+    }
+    const errorTelefono = validarTelefono(telefono);
+    if (errorTelefono) {
+      Alert.alert("Revisa el teléfono", errorTelefono);
       return;
     }
     setConfirmVisible(true);
@@ -234,10 +240,12 @@ export default function EditProfile() {
           <Field
             label="TELÉFONO MÓVIL"
             value={telefono}
-            onChangeText={setTelefono}
-            placeholder="+1 (809) 555-0192"
-            keyboardType="phone-pad"
+            onChangeText={(t) => setTelefono(soloDigitosTelefono(t))}
+            placeholder="8095550192"
+            keyboardType="number-pad"
+            maxLength={10}
           />
+          <Text style={s.fieldHint}>Déjalo vacío para quitarlo.</Text>
         </ScrollView>
 
         <View style={s.footer}>
@@ -305,6 +313,7 @@ function Field({ label, style, ...inputProps }) {
 }
 
 const s = StyleSheet.create({
+  fieldHint: { fontSize: 12, color: "#64748B", marginTop: -8 },
   flex: { flex: 1 },
   safeArea: { flex: 1, backgroundColor: "#FFFFFF" },
   loadingContainer: {

@@ -4,268 +4,271 @@ import {
     Linking,
     Modal,
     Pressable,
+    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
+import useAuth from "../../../context/AuthContext";
 import useVehicle from "../../../features/vehicle/hook/useVehicle.jsx";
-import AppCardCar from "../../../components/ui/AppCardCar.jsx";
+import { useMyBookings } from "../../../features/vehicle/hook/useBooking";
 import { theme } from "../../../constants/Theme";
-import AppButton from "../../../components/ui/AppButton";
 import AppDatePicker from "../../../components/ui/AppDatePicker.jsx";
 
-const { colors, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
+const { colors, status, spacing, fontSize, fontWeight, letterSpacing, radius, shadows } = theme;
 
-const HERO_IMG =
-    "https://lh3.googleusercontent.com/aida-public/AB6AXuCpHEk-LijTY6dwEfbPVTYol-XzBbBfLH4W3AQT7MOJXoGTGbtfcgo5bZlR3Kjhhqe_0YOuohT52rBH9Oueomzp5bI2AnR0ozQFifpOJgk2dsP56KZCwxqDE-IRUG3tzMDndNeAB3QATx3WmE2iUNtSL8eToAAhBxpOJxuLOygIaRf7J5tqZdfJQ3e0f6mF3MZmYhC3uSzDgw2j-IteiX0EtG_IbCeUuZMAvRsA-MPhyJyeGVsFeE6Law";
+const WHATSAPP = "https://wa.me/18093937191";
+const TELEFONO = "tel:8492291027";
 
-const BENEFICIOS = [
-    { icon: "verified-user", title: "Conduce con confianza", desc: "Vehículos inspeccionados meticulosamente antes de cada entrega para garantizar confort y máxima seguridad vial." },
-    { icon: "bolt", title: "Reserva en minutos", desc: "Proceso simple, sin letra pequeña ni trámites tediosos. Elige tus fechas, confirma y viaja sin demoras." },
-    { icon: "support-agent", title: "Servicio que acompaña", desc: "Soporte directo y personalizado antes, durante y después de tu alquiler por nuestro equipo en SFM." },
-];
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-const PASOS = [
-    { n: "01", title: "Elige tu vehículo", desc: "Selecciona el modelo que mejor se adapte a tu necesidad, tipo de trayecto y presupuesto." },
-    { n: "02", title: "Define las fechas", desc: "Indica tus días de recogida y devolución. Te confirmamos la disponibilidad al instante." },
-    { n: "03", title: "¡Ponte en marcha!", desc: "Recibe la llave en nuestro punto o solicita entrega a domicilio y empieza a disfrutar tu viaje." },
-];
+// Reservas que siguen abiertas, en orden de urgencia para el cliente.
+const PRIORIDAD = ["pendiente_pago", "activa", "confirmada", "pendiente"];
+
+const ESTADO_RESERVA = {
+    pendiente_pago: { etiqueta: "Pendiente de pago", colores: status.pendientePago },
+    en_revision: { etiqueta: "Pago en revisión", colores: status.pendientePago },
+    pendiente: { etiqueta: "Esperando aprobación", colores: status.pendiente },
+    confirmada: { etiqueta: "Confirmada", colores: status.activa },
+    activa: { etiqueta: "En curso", colores: status.activa },
+};
+
+// "2026-12-18" o ISO -> Date local (sin corrimiento de zona).
+const aFecha = (valor) => {
+    if (!valor) return null;
+    const texto = String(valor).slice(0, 10);
+    const [anio, mes, dia] = texto.split("-").map(Number);
+    if (!anio || !mes || !dia) return null;
+    return new Date(anio, mes - 1, dia);
+};
+
+const fechaCorta = (valor) => {
+    const fecha = aFecha(valor);
+    return fecha ? `${fecha.getDate()} ${MESES[fecha.getMonth()]}` : "—";
+};
+
+const hoyISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const precio = (valor) =>
+    `RD$ ${Math.round(Number(valor) || 0)
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+
+const nombreVehiculo = (v) =>
+    v?.nombre || [v?.brand, v?.model].filter(Boolean).join(" ") || "Vehículo";
+
+const primerNombre = (user) => {
+    const nombre = (user?.nombre || user?.name || "").trim();
+    return nombre ? nombre.split(/\s+/)[0] : "";
+};
+
+const iniciales = (user) => {
+    const base = (user?.nombre || user?.email || "U").trim();
+    return base
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0])
+        .join("")
+        .toUpperCase();
+};
+
+/** Horas que faltan para el plazo de pago (null si no aplica). */
+const horasRestantes = (limite) => {
+    if (!limite) return null;
+    const ms = new Date(limite).getTime() - Date.now();
+    return ms > 0 ? Math.ceil(ms / 3_600_000) : 0;
+};
 
 export default function Home() {
-    const { vehicles } = useVehicle();
     const router = useRouter();
+    const { user } = useAuth();
+    const { vehicles, isLoadingVehicles } = useVehicle(null, {});
+    const { data: reservas = [], refetch, isRefetching } = useMyBookings();
 
-    const [fechaInicio, setFechaInicio] = useState("2025-05-18");
-    const [fechaFinal, setFechaFinal] = useState("2025-05-22");
-    const [showDatePicker, setShowDatePicker] = useState(false);
-    const [activeDateField, setActiveDateField] = useState("fechaInicio");
+    const [fechaInicio, setFechaInicio] = useState("");
+    const [fechaFinal, setFechaFinal] = useState("");
+    const [campoFecha, setCampoFecha] = useState(null);
 
-    const formatDate = (date) => {
-        if (!date) return "Seleccionar";
-        const [year, month, day] = date.split("-");
-        return new Date(Number(year), Number(month) - 1, Number(day))
-            .toLocaleDateString("es-DO", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-            });
-    };
+    const reservaAbierta = useMemo(() => {
+        const abiertas = reservas.filter((r) => PRIORIDAD.includes(r.status));
+        abiertas.sort((a, b) => PRIORIDAD.indexOf(a.status) - PRIORIDAD.indexOf(b.status));
+        return abiertas[0] ?? null;
+    }, [reservas]);
 
-    const openDatePicker = (field) => {
-        setActiveDateField(field);
-        setShowDatePicker(true);
-    };
+    const disponibles = useMemo(
+        () => vehicles.filter((v) => (v.status ?? "available") === "available").slice(0, 8),
+        [vehicles],
+    );
 
-    const changeDate = (date) => {
-        if (activeDateField === "fechaInicio") {
-            setFechaInicio(date);
-            if (fechaFinal && date > fechaFinal) setFechaFinal(date);
+    const cambiarFecha = (fecha) => {
+        if (campoFecha === "inicio") {
+            setFechaInicio(fecha);
+            if (fechaFinal && fecha > fechaFinal) setFechaFinal("");
         } else {
-            if (fechaInicio && date < fechaInicio) return;
-            setFechaFinal(date);
+            if (fechaInicio && fecha < fechaInicio) return;
+            setFechaFinal(fecha);
         }
+        setCampoFecha(null);
     };
 
-    const goToCatalog = () =>
+    const buscar = () =>
         router.push({
             pathname: "/(client)/(tabs)/vehicle",
             params: { fechaInicio, fechaFinal },
         });
 
+    const nombre = primerNombre(user);
+
     return (
-        <SafeAreaView style={s.container} edges={["top", "left", "right"]}>
-            <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-                <View style={s.header}>
-                    <View style={s.brand}>
-                        <View style={s.logoBox}>
-                            <MaterialIcons name="directions-car" size={20} color={colors.slate950} />
-                        </View>
-                        <Text style={s.brandName}>PickyRentCar</Text>
-                    </View>
-                </View>
-
-                <View style={s.hero}>
-                    <Image source={{ uri: HERO_IMG }} style={s.heroImg} resizeMode="cover" />
-                    <View style={s.heroOverlay} />
-                    <View style={s.heroContent}>
-                        <View style={s.locationPill}>
-                            <MaterialIcons name="location-on" size={14} color={colors.sky400} />
-                            <Text style={s.locationText}>San Francisco de Macorís, RD</Text>
-                        </View>
-                        <Text style={s.heroTitle}>El vehículo ideal para tu próxima ruta.</Text>
-                        <Text style={s.heroSubtitle}>
-                            Reserva de forma rápida, segura y sin complicaciones. Una flota cuidada y lista para llevarte más lejos.
+        <SafeAreaView style={s.pantalla} edges={["top", "left", "right"]}>
+            <ScrollView
+                contentContainerStyle={s.contenido}
+                showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+            >
+                <View style={s.cabecera}>
+                    <View style={s.saludo}>
+                        <Text style={s.saludoTitulo} numberOfLines={1}>
+                            {nombre ? `Hola, ${nombre}` : "Hola"}
                         </Text>
-
-                        <View style={s.bookingBox}>
-                            <View style={s.bookingRow}>
-                                <View style={s.bookingField}>
-                                    <Text style={s.bookingLabel}>RECOGIDA</Text>
-                                    <TouchableOpacity style={s.bookingInput} activeOpacity={0.7} onPress={() => openDatePicker("fechaInicio")}>
-                                        <Text style={s.bookingValue}>{formatDate(fechaInicio)}</Text>
-                                        <MaterialIcons name="expand-more" size={16} color={colors.mutedForeground} />
-                                    </TouchableOpacity>
-                                </View>
-                                <View style={s.bookingField}>
-                                    <Text style={s.bookingLabel}>DEVOLUCIÓN</Text>
-                                    <TouchableOpacity style={s.bookingInput} activeOpacity={0.7} onPress={() => openDatePicker("fechaFinal")}>
-                                        <Text style={s.bookingValue}>{formatDate(fechaFinal)}</Text>
-                                        <MaterialIcons name="expand-more" size={16} color={colors.mutedForeground} />
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                            <TouchableOpacity style={s.bookingBtn} activeOpacity={0.85} onPress={goToCatalog}>
-                                <Text style={s.bookingBtnText}>Ver disponibilidad</Text>
-                                <MaterialIcons name="arrow-forward" size={18} color={colors.sky400} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={s.valueProps}>
-                            {["Precios transparentes", "Reserva segura", "Atención personalizada"].map((t) => (
-                                <View key={t} style={s.valuePill}>
-                                    <MaterialIcons name="check-circle" size={14} color={colors.emerald400} />
-                                    <Text style={s.valueText}>{t}</Text>
-                                </View>
-                            ))}
-                        </View>
+                        <Text style={s.saludoTexto}>¿Qué vas a manejar esta vez?</Text>
                     </View>
+                    <TouchableOpacity
+                        style={s.avatar}
+                        activeOpacity={0.8}
+                        onPress={() => router.navigate("/(client)/(tabs)/profile")}
+                        accessibilityLabel="Ir a mi perfil"
+                    >
+                        {user?.avatarUrl ? (
+                            <Image source={{ uri: user.avatarUrl }} style={s.avatarImg} />
+                        ) : (
+                            <Text style={s.avatarTexto}>{iniciales(user)}</Text>
+                        )}
+                    </TouchableOpacity>
                 </View>
 
-                <View style={s.benefitsCard}>
-                    <Text style={s.eyebrowDark}>¿POR QUÉ ELEGIRNOS?</Text>
-                    <Text style={s.benefitsTitle}>Ventajas para cada viaje</Text>
-                    <View style={s.benefitsList}>
-                        {BENEFICIOS.map((b) => (
-                            <View key={b.title} style={s.benefitRow}>
-                                <View style={s.benefitIcon}>
-                                    <MaterialIcons name={b.icon} size={20} color={colors.white} />
-                                </View>
-                                <View style={s.benefitText}>
-                                    <Text style={s.benefitTitle}>{b.title}</Text>
-                                    <Text style={s.benefitDesc}>{b.desc}</Text>
-                                </View>
-                            </View>
-                        ))}
-                    </View>
-                </View>
-
-                {vehicles.length > 0 && (
-                    <View style={s.section}>
-                        <View style={s.sectionHeader}>
-                            <View>
-                                <Text style={s.eyebrow}>NUESTRA FLOTA</Text>
-                                <Text style={s.sectionTitle}>Elige cómo quieres viajar</Text>
-                            </View>
-                        </View>
-
-                    <View style={s.list}>
-                        {vehicles.slice(0, 3).map((v) => (
-                            <AppCardCar
-                                key={v.id}
-                                vehicle={v}
-                                onView={(veh) => router.push(`/(client)/vehicle/${veh.id}`)}
-                            />
-                        ))}
-                    </View>
-                    
-                    <AppButton
-                        title="Ver más"
-                        isDark={false}
-                        icon={"angle-double-right"}
-                        onAction={goToCatalog}
+                {reservaAbierta && (
+                    <ReservaEnCurso
+                        reserva={reservaAbierta}
+                        onVer={() => router.push(`/(client)/booking/${reservaAbierta.id}`)}
+                        onPagar={() => router.push(`/(client)/payment/${reservaAbierta.id}`)}
                     />
-                    
-                </View>
                 )}
 
-                <View style={s.stepsSection}>
-                    <Text style={s.eyebrowLight}>FÁCIL Y RÁPIDO</Text>
-                    <Text style={s.stepsTitle}>Tu próximo viaje en tres pasos</Text>
-                    <View style={s.stepsList}>
-                        {PASOS.map((p) => (
-                            <View key={p.n} style={s.stepRow}>
-                                <Text style={s.stepNumber}>{p.n}</Text>
-                                <View style={s.stepText}>
-                                    <Text style={s.stepTitle}>{p.title}</Text>
-                                    <Text style={s.stepDesc}>{p.desc}</Text>
-                                </View>
-                            </View>
-                        ))}
+                <View style={s.buscador}>
+                    <Text style={s.buscadorTitulo}>Buscar por fechas</Text>
+                    <View style={s.fechas}>
+                        <CampoFecha
+                            icono="flight-takeoff"
+                            etiqueta="Recogida"
+                            valor={fechaInicio}
+                            onPress={() => setCampoFecha("inicio")}
+                        />
+                        <View style={s.fechasDivisor} />
+                        <CampoFecha
+                            icono="flight-land"
+                            etiqueta="Devolución"
+                            valor={fechaFinal}
+                            onPress={() => setCampoFecha("final")}
+                        />
                     </View>
+                    <TouchableOpacity style={s.botonBuscar} activeOpacity={0.85} onPress={buscar}>
+                        <MaterialIcons name="search" size={18} color={colors.white} />
+                        <Text style={s.botonBuscarTexto}>
+                            {fechaInicio && fechaFinal ? "Ver disponibles en esas fechas" : "Ver todos los vehículos"}
+                        </Text>
+                    </TouchableOpacity>
                 </View>
 
-                <View style={s.footer}>
-                    <View style={s.footerBrand}>
-                        <View style={s.footerLogo}>
-                            <MaterialIcons name="directions-car" size={14} color={colors.slate950} />
-                        </View>
-                        <Text style={s.footerBrandName}>PickyRentCar</Text>
-                    </View>
-                    <Text style={s.footerDesc}>
-                        Servicio confiable de alquiler de autos en San Francisco de Macorís. Tarifas claras, vehículos en óptimo estado y trato cercano.
-                    </Text>
-                    <View style={s.footerContacts}>
-                        <View style={s.footerContact}>
-                            <MaterialIcons name="call" size={16} color={colors.sky400} />
-                            <Text style={s.footerContactText}>849-229-1027</Text>
-                        </View>
-                        <View style={s.footerContact}>
-                            <MaterialIcons name="mail" size={16} color={colors.sky400} />
-                            <Text style={s.footerContactText}>pickyrentcar2026@gmail.com</Text>
-                        </View>
-                        <View style={s.footerContact}>
-                            <MaterialIcons name="place" size={16} color={colors.sky400} />
-                            <Text style={s.footerContactText}>San Francisco de Macorís, RD</Text>
-                        </View>
-                    </View>
-                    <View style={s.footerSocial}>
-                        <TouchableOpacity
-                            style={s.socialBtn}
-                            activeOpacity={0.7}
-                            onPress={() => Linking.openURL("https://wa.me/18093937191")}
-                        >
-                            <MaterialIcons name="chat" size={16} color={colors.emerald400} />
+                <View style={s.seccion}>
+                    <View style={s.seccionCabecera}>
+                        <Text style={s.seccionTitulo}>Disponibles ahora</Text>
+                        <TouchableOpacity onPress={buscar} hitSlop={8}>
+                            <Text style={s.verTodos}>Ver todos</Text>
                         </TouchableOpacity>
                     </View>
-                    <Text style={s.footerCopy}>© 2025 PickyRentCar. Todos los derechos reservados.</Text>
+
+                    {isLoadingVehicles ? (
+                        <View style={s.fila}>
+                            {[0, 1].map((i) => (
+                                <View key={i} style={[s.mini, s.miniCargando]} />
+                            ))}
+                        </View>
+                    ) : disponibles.length === 0 ? (
+                        <Text style={s.vacio}>No hay vehículos disponibles en este momento.</Text>
+                    ) : (
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={s.fila}
+                            decelerationRate="fast"
+                            snapToInterval={MINI_ANCHO + spacing[3]}
+                        >
+                            {disponibles.map((v) => (
+                                <VehiculoMini
+                                    key={v.id}
+                                    vehiculo={v}
+                                    onPress={() => router.push(`/(client)/vehicle/${v.id}`)}
+                                />
+                            ))}
+                        </ScrollView>
+                    )}
+                </View>
+
+                <View style={s.ayuda}>
+                    <View style={s.ayudaTexto}>
+                        <Text style={s.ayudaTitulo}>¿Necesitas ayuda?</Text>
+                        <Text style={s.ayudaDesc}>Comunícate con nosotros por WhatsApp o llamada.</Text>
+                    </View>
+                    <TouchableOpacity
+                        style={s.ayudaBoton}
+                        activeOpacity={0.8}
+                        onPress={() => Linking.openURL(WHATSAPP)}
+                        accessibilityLabel="Escribir por WhatsApp"
+                    >
+                        <MaterialIcons name="chat" size={20} color={status.activa.text} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={s.ayudaBoton}
+                        activeOpacity={0.8}
+                        onPress={() => Linking.openURL(TELEFONO)}
+                        accessibilityLabel="Llamar"
+                    >
+                        <MaterialIcons name="call" size={20} color={colors.sidebarPrimary} />
+                    </TouchableOpacity>
                 </View>
             </ScrollView>
 
             <Modal
-                visible={showDatePicker}
+                visible={campoFecha !== null}
                 transparent
                 animationType="fade"
                 statusBarTranslucent
-                onRequestClose={() => setShowDatePicker(false)}
+                onRequestClose={() => setCampoFecha(null)}
             >
-                <Pressable style={s.contentModal} onPress={() => setShowDatePicker(false)}>
-                    <Pressable style={s.modalCard} onPress={() => {}}>
-                        <View style={s.modalHeader}>
-                            <View>
-                                <Text style={s.modalSubtitle}>PLANIFICA TU VIAJE</Text>
-                                <Text style={s.modalTitle}>
-                                    {activeDateField === "fechaInicio" ? "Fecha de recogida" : "Fecha de devolución"}
-                                </Text>
-                                <Text style={s.modalDescription}>
-                                    Selecciona el día que deseas alquilar.
-                                </Text>
-                            </View>
-                            <TouchableOpacity style={s.closeButton} onPress={() => setShowDatePicker(false)}>
-                                <MaterialIcons name="close" size={20} color={colors.mutedForeground} />
+                <Pressable style={s.modalFondo} onPress={() => setCampoFecha(null)}>
+                    <Pressable style={s.modalHoja} onPress={() => {}}>
+                        <View style={s.modalCabecera}>
+                            <Text style={s.modalTitulo}>
+                                {campoFecha === "inicio" ? "Fecha de recogida" : "Fecha de devolución"}
+                            </Text>
+                            <TouchableOpacity onPress={() => setCampoFecha(null)} hitSlop={8}>
+                                <MaterialIcons name="close" size={22} color={colors.mutedForeground} />
                             </TouchableOpacity>
                         </View>
-                        <View style={s.calendarContainer}>
-                            <AppDatePicker
-                                value={activeDateField === "fechaInicio" ? fechaInicio : fechaFinal}
-                                minimumDate={activeDateField === "fechaFinal" ? fechaInicio : undefined}
-                                onChangeDate={changeDate}
-                            />
-                        </View>
+                        <AppDatePicker
+                            value={(campoFecha === "inicio" ? fechaInicio : fechaFinal) || fechaInicio || hoyISO()}
+                            minimumDate={campoFecha === "final" && fechaInicio ? fechaInicio : hoyISO()}
+                            onChangeDate={cambiarFecha}
+                        />
                     </Pressable>
                 </Pressable>
             </Modal>
@@ -273,439 +276,290 @@ export default function Home() {
     );
 }
 
+function CampoFecha({ icono, etiqueta, valor, onPress }) {
+    return (
+        <TouchableOpacity style={s.campo} activeOpacity={0.7} onPress={onPress}>
+            <MaterialIcons name={icono} size={18} color={colors.mutedForeground} />
+            <View style={s.campoCuerpo}>
+                <Text style={s.campoEtiqueta}>{etiqueta}</Text>
+                <Text style={[s.campoValor, !valor && s.campoVacio]}>
+                    {valor ? fechaCorta(valor) : "Elegir"}
+                </Text>
+            </View>
+        </TouchableOpacity>
+    );
+}
+
+function ReservaEnCurso({ reserva, onVer, onPagar }) {
+    const ultimoPago = Array.isArray(reserva.pagos) ? reserva.pagos[0] : null;
+    const enRevision = reserva.status === "pendiente_pago" && ultimoPago?.estado === "pendiente";
+    const porPagar = reserva.status === "pendiente_pago" && !enRevision;
+    const estado = ESTADO_RESERVA[enRevision ? "en_revision" : reserva.status];
+    const horas = porPagar ? horasRestantes(reserva.paymentDueAt) : null;
+    const vehiculo = reserva.vehiculo ?? {};
+    const foto = vehiculo.imageUrls?.[0];
+
+    return (
+        <TouchableOpacity style={s.reserva} activeOpacity={0.9} onPress={onVer}>
+            <View style={s.reservaArriba}>
+                <View style={[s.chip, { backgroundColor: estado.colores.bg }]}>
+                    <View style={[s.chipPunto, { backgroundColor: estado.colores.dot }]} />
+                    <Text style={[s.chipTexto, { color: estado.colores.text }]}>{estado.etiqueta}</Text>
+                </View>
+                <Text style={s.reservaNumero}>{reserva.numero}</Text>
+            </View>
+
+            <View style={s.reservaCuerpo}>
+                {foto ? (
+                    <Image source={{ uri: foto }} style={s.reservaFoto} resizeMode="cover" />
+                ) : (
+                    <View style={[s.reservaFoto, s.sinFoto]}>
+                        <MaterialIcons name="directions-car" size={24} color={colors.slate300} />
+                    </View>
+                )}
+                <View style={s.reservaInfo}>
+                    <Text style={s.reservaVehiculo} numberOfLines={1}>
+                        {nombreVehiculo(vehiculo)}
+                    </Text>
+                    <Text style={s.reservaFechas}>
+                        {fechaCorta(reserva.startDate)} → {fechaCorta(reserva.endDate)}
+                    </Text>
+                    <Text style={s.reservaTotal}>{precio(reserva.totalPrice)}</Text>
+                </View>
+            </View>
+
+            {porPagar ? (
+                <TouchableOpacity style={s.reservaAccion} activeOpacity={0.85} onPress={onPagar}>
+                    <Text style={s.reservaAccionTexto}>Reportar pago</Text>
+                    {horas !== null && (
+                        <Text style={s.reservaPlazo}>
+                            {horas > 0 ? `Quedan ${horas} h` : "Plazo vencido"}
+                        </Text>
+                    )}
+                </TouchableOpacity>
+            ) : (
+                <View style={s.reservaPie}>
+                    <Text style={s.reservaPieTexto}>
+                        {enRevision
+                            ? "Estamos revisando tu pago."
+                            : reserva.status === "pendiente"
+                              ? "Te avisamos cuando la aprobemos."
+                              : "Ver detalle de la reserva"}
+                    </Text>
+                    <MaterialIcons name="chevron-right" size={20} color={colors.slate300} />
+                </View>
+            )}
+        </TouchableOpacity>
+    );
+}
+
+const MINI_ANCHO = 212;
+
+function VehiculoMini({ vehiculo, onPress }) {
+    const foto = vehiculo.imageUrls?.[0];
+    const detalle = [vehiculo.category, vehiculo.transmission].filter(Boolean).join(" · ");
+
+    return (
+        <TouchableOpacity style={s.mini} activeOpacity={0.85} onPress={onPress}>
+            {foto ? (
+                <Image source={{ uri: foto }} style={s.miniFoto} resizeMode="cover" />
+            ) : (
+                <View style={[s.miniFoto, s.sinFoto]}>
+                    <MaterialIcons name="directions-car" size={28} color={colors.slate300} />
+                </View>
+            )}
+            <View style={s.miniCuerpo}>
+                <Text style={s.miniNombre} numberOfLines={1}>
+                    {nombreVehiculo(vehiculo)}
+                </Text>
+                {detalle ? (
+                    <Text style={s.miniDetalle} numberOfLines={1}>
+                        {detalle}
+                    </Text>
+                ) : null}
+                <Text style={s.miniPrecio}>
+                    {precio(vehiculo.dailyPrice)}
+                    <Text style={s.miniPorDia}> / día</Text>
+                </Text>
+            </View>
+        </TouchableOpacity>
+    );
+}
+
 const s = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.slate950 },
-    content: { paddingBottom: 80 },
-    header: {
-        paddingHorizontal: spacing[4],
-        paddingTop: spacing[3],
-        paddingBottom: spacing[2],
-    },
-    brand: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
-    logoBox: {
-        width: 36,
-        height: 36,
-        borderRadius: radius.lg,
-        backgroundColor: colors.white,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    brandName: {
-        fontSize: fontSize.base,
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-        letterSpacing: letterSpacing.tight,
-    },
-    hero: {
-        position: "relative",
-        marginHorizontal: spacing[4],
-        marginTop: spacing[2],
-        borderRadius: radius["2xl"],
-        overflow: "hidden",
-        minHeight: 520,
-    },
-    heroImg: { ...StyleSheet.absoluteFillObject },
-    heroOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: "rgba(2,6,23,0.55)",
-    },
-    heroContent: { padding: spacing[4], gap: spacing[3] },
-    locationPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        alignSelf: "flex-start",
-        paddingHorizontal: spacing[3],
-        paddingVertical: spacing[1],
-        borderRadius: radius.full,
-        backgroundColor: "rgba(14,165,233,0.15)",
-        borderWidth: 1,
-        borderColor: "rgba(56,189,248,0.3)",
-    },
-    locationText: {
-        color: colors.sky300,
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.medium,
-    },
-    heroTitle: {
-        fontSize: fontSize["3xl"],
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-        lineHeight: 34,
-        letterSpacing: letterSpacing.tight,
-    },
-    heroSubtitle: {
-        fontSize: fontSize.sm,
-        color: colors.slate300,
-        lineHeight: 20,
-    },
-    bookingBox: {
-        backgroundColor: colors.white,
-        borderRadius: radius.xl,
-        padding: spacing[4],
-        gap: spacing[3],
-        ...shadows.xl,
-    },
-    bookingRow: { flexDirection: "row", gap: spacing[3] },
-    bookingField: { flex: 1, gap: 6 },
-    bookingLabel: {
-        fontSize: 11,
+    pantalla: { flex: 1, backgroundColor: colors.sidebar },
+    contenido: { paddingHorizontal: spacing[4], paddingTop: spacing[3], paddingBottom: spacing[10], gap: spacing[6] },
+
+    cabecera: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
+    saludo: { flex: 1, gap: 2 },
+    saludoTitulo: {
+        fontSize: fontSize["2xl"],
         fontWeight: fontWeight.bold,
-        color: colors.mutedForeground,
-        textTransform: "uppercase",
-        letterSpacing: 0.5,
-    },
-    bookingInput: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        backgroundColor: colors.secondary,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingHorizontal: spacing[3],
-        paddingVertical: spacing[2] + 2,
-    },
-    bookingValue: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.medium,
         color: colors.foreground,
+        letterSpacing: letterSpacing.tight,
     },
-    bookingBtn: {
-        flexDirection: "row",
+    saludoTexto: { fontSize: fontSize.sm, color: colors.mutedForeground },
+    avatar: {
+        width: 44,
+        height: 44,
+        borderRadius: radius.full,
+        backgroundColor: colors.primary,
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing[2],
+        overflow: "hidden",
+    },
+    avatarImg: { width: 44, height: 44 },
+    avatarTexto: { color: colors.white, fontSize: fontSize.sm, fontWeight: fontWeight.bold },
+
+    // Reserva en curso: la tarjeta oscura es lo primero que se mira.
+    reserva: {
         backgroundColor: colors.slate900,
-        borderRadius: radius.lg,
-        paddingVertical: spacing[3],
+        borderRadius: radius["2xl"],
+        padding: spacing[4],
+        gap: spacing[4],
         ...shadows.md,
     },
-    bookingBtnText: {
-        color: colors.white,
-        fontSize: fontSize.sm,
-        fontWeight: fontWeight.semibold,
-    },
-    valueProps: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
-    valuePill: {
+    reservaArriba: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    chip: {
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
         paddingHorizontal: spacing[2] + 2,
-        paddingVertical: spacing[1] + 2,
-        borderRadius: radius.md,
-        backgroundColor: "rgba(15,23,42,0.8)",
-        borderWidth: 1,
-        borderColor: colors.white10,
+        paddingVertical: 4,
+        borderRadius: radius.full,
     },
-    valueText: { color: colors.slate300, fontSize: fontSize.xs },
-    benefitsCard: {
-        marginHorizontal: spacing[4],
-        marginTop: spacing[6],
+    chipPunto: { width: 6, height: 6, borderRadius: 3 },
+    chipTexto: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
+    reservaNumero: { fontSize: fontSize.xs, color: colors.slate300, fontVariant: ["tabular-nums"] },
+    reservaCuerpo: { flexDirection: "row", gap: spacing[3], alignItems: "center" },
+    reservaFoto: { width: 76, height: 56, borderRadius: radius.lg, backgroundColor: colors.slate800 },
+    reservaInfo: { flex: 1, gap: 2 },
+    reservaVehiculo: { fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.white },
+    reservaFechas: { fontSize: fontSize.sm, color: colors.slate300 },
+    reservaTotal: {
+        fontSize: fontSize.sm,
+        fontWeight: fontWeight.semibold,
+        color: colors.white,
+        fontVariant: ["tabular-nums"],
+    },
+    reservaAccion: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
         backgroundColor: colors.white,
-        borderRadius: radius.cardLarge,
+        borderRadius: radius.xl,
+        paddingHorizontal: spacing[4],
+        minHeight: 46,
+    },
+    reservaAccionTexto: { fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.slate900 },
+    reservaPlazo: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: status.pendientePago.text },
+    reservaPie: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: colors.slate800,
+        paddingTop: spacing[3],
+    },
+    reservaPieTexto: { fontSize: fontSize.sm, color: colors.slate300 },
+
+    // Buscador por fechas.
+    buscador: {
+        backgroundColor: colors.card,
+        borderRadius: radius["2xl"],
         borderWidth: 1,
         borderColor: colors.border,
         padding: spacing[4],
-        ...shadows.lg,
+        gap: spacing[3],
     },
-    eyebrowDark: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.bold,
-        color: colors.sky700,
-        textTransform: "uppercase",
-        letterSpacing: letterSpacing.wider,
-        fontFamily: "monospace",
-    },
-    benefitsTitle: {
-        fontSize: fontSize.lg,
-        fontWeight: fontWeight.extrabold,
-        color: colors.slate900,
-        marginTop: spacing[1],
-        letterSpacing: letterSpacing.tight,
-    },
-    benefitsList: { marginTop: spacing[3], gap: spacing[2] + 2 },
-    benefitRow: {
+    buscadorTitulo: { fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.foreground },
+    fechas: {
         flexDirection: "row",
-        alignItems: "flex-start",
-        gap: spacing[3] + 2,
-        backgroundColor: colors.secondary,
+        alignItems: "stretch",
+        backgroundColor: colors.muted,
+        borderRadius: radius.xl,
+    },
+    fechasDivisor: { width: 1, backgroundColor: colors.border, marginVertical: spacing[2] },
+    campo: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing[2], padding: spacing[3] },
+    campoCuerpo: { gap: 1 },
+    campoEtiqueta: { fontSize: fontSize.xs, color: colors.mutedForeground },
+    campoValor: { fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.foreground },
+    campoVacio: { color: colors.mutedForeground, fontWeight: fontWeight.medium },
+    botonBuscar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing[2],
+        backgroundColor: colors.sidebarPrimary,
+        borderRadius: radius.xl,
+        minHeight: 48,
+    },
+    botonBuscarTexto: { color: colors.white, fontSize: fontSize.sm, fontWeight: fontWeight.bold },
+
+    // Vehículos disponibles.
+    seccion: { gap: spacing[3] },
+    seccionCabecera: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+    seccionTitulo: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.foreground },
+    verTodos: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.sidebarPrimary },
+    fila: { flexDirection: "row", gap: spacing[3], paddingRight: spacing[4] },
+    mini: {
+        width: MINI_ANCHO,
+        backgroundColor: colors.card,
         borderRadius: radius.xl,
         borderWidth: 1,
         borderColor: colors.border,
-        padding: spacing[2] + 2,
-    },
-    benefitIcon: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.lg,
-        backgroundColor: colors.slate900,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    benefitText: { flex: 1 },
-    benefitTitle: {
-        fontSize: fontSize.sm,
-        fontWeight: fontWeight.bold,
-        color: colors.foreground,
-        marginBottom: 2,
-    },
-    benefitDesc: {
-        fontSize: fontSize.xs,
-        color: colors.mutedForeground,
-        lineHeight: 16,
-    },
-    section: {
-        paddingHorizontal: spacing[4],
-        paddingTop: spacing[6],
-        gap: spacing[4],
-    },
-    sectionHeader: {
-        flexDirection: "row",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-    },
-    eyebrow: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.bold,
-        color: colors.sky400,
-        textTransform: "uppercase",
-        letterSpacing: letterSpacing.eyebrow,
-    },
-    sectionTitle: {
-        fontSize: fontSize["2xl"],
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-        marginTop: spacing[1],
-    },
-    seeAll: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing[1] - 4,
-    },
-    seeAllText: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.semibold,
-        color: colors.sky400,
-    },
-    list: { gap: spacing[5] },
-    stepsSection: {
-        paddingHorizontal: spacing[4],
-        paddingTop: spacing[10],
-        paddingBottom: spacing[4],
-        gap: spacing[6],
-    },
-    eyebrowLight: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.bold,
-        color: colors.sky400,
-        textTransform: "uppercase",
-        letterSpacing: letterSpacing.eyebrow,
-        fontFamily: "monospace",
-        textAlign: "center",
-    },
-    stepsTitle: {
-        fontSize: fontSize["2xl"],
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-        textAlign: "center",
-        marginTop: spacing[1],
-        letterSpacing: letterSpacing.tight,
-    },
-    stepsList: { gap: spacing[3] },
-    stepRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing[4] + 4,
-        backgroundColor: "rgba(15,23,42,0.5)",
-        borderWidth: 1,
-        borderColor: colors.white10,
-        borderRadius: radius["3xl"],
-        padding: spacing[5],
         overflow: "hidden",
     },
-    stepNumber: {
-        fontSize: 40,
-        fontWeight: fontWeight.black,
-        color: "rgba(255,255,255,0.15)",
-        fontFamily: "monospace",
-        letterSpacing: letterSpacing.tight,
-    },
-    stepText: { flex: 1 },
-    stepTitle: {
+    miniCargando: { height: 196, backgroundColor: colors.muted, borderColor: colors.muted },
+    miniFoto: { width: "100%", height: 120, backgroundColor: colors.muted },
+    sinFoto: { alignItems: "center", justifyContent: "center" },
+    miniCuerpo: { padding: spacing[3], gap: 2 },
+    miniNombre: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.foreground },
+    miniDetalle: { fontSize: fontSize.xs, color: colors.mutedForeground },
+    miniPrecio: {
+        marginTop: spacing[1],
         fontSize: fontSize.base,
         fontWeight: fontWeight.bold,
-        color: colors.white,
-        marginBottom: 4,
-    },
-    stepDesc: {
-        fontSize: fontSize.xs,
-        color: colors.slate300,
-        lineHeight: 16,
-    },
-    ctaWrap: {
-        paddingHorizontal: spacing[4],
-        paddingVertical: spacing[8],
-    },
-    ctaCard: {
-        backgroundColor: colors.sky700,
-        borderRadius: radius["3xl"],
-        padding: spacing[6],
-        alignItems: "center",
-        overflow: "hidden",
-        ...shadows.xl,
-    },
-    ctaGlow: {
-        position: "absolute",
-        right: -32,
-        bottom: -32,
-        width: 144,
-        height: 144,
-        borderRadius: 72,
-        backgroundColor: "rgba(255,255,255,0.1)",
-    },
-    ctaTitle: {
-        fontSize: fontSize["2xl"],
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-        textAlign: "center",
-        marginBottom: spacing[2],
-        letterSpacing: letterSpacing.tight,
-    },
-    ctaDesc: {
-        fontSize: fontSize.xs,
-        color: colors.sky300,
-        textAlign: "center",
-        lineHeight: 18,
-        maxWidth: 280,
-        marginBottom: spacing[5],
-    },
-    ctaBtn: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing[2],
-        backgroundColor: colors.white,
-        paddingHorizontal: spacing[6],
-        paddingVertical: spacing[3],
-        borderRadius: radius.xl,
-        ...shadows.lg,
-    },
-    ctaBtnText: {
-        color: colors.sky800,
-        fontSize: fontSize.sm,
-        fontWeight: fontWeight.bold,
-    },
-    footer: {
-        paddingHorizontal: spacing[4],
-        paddingTop: spacing[6],
-        paddingBottom: spacing[4],
-        borderTopWidth: 1,
-        borderTopColor: colors.white10,
-        gap: spacing[4],
-    },
-    footerBrand: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing[2],
-    },
-    footerLogo: {
-        width: 28,
-        height: 28,
-        borderRadius: radius.md,
-        backgroundColor: colors.white,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    footerBrandName: {
-        fontSize: fontSize.sm,
-        fontWeight: fontWeight.extrabold,
-        color: colors.white,
-    },
-    footerDesc: {
-        fontSize: fontSize.xs,
-        color: colors.slate300,
-        lineHeight: 18,
-    },
-    footerContacts: { gap: spacing[2] },
-    footerContact: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing[2],
-    },
-    footerContactText: {
-        fontSize: fontSize.xs,
-        color: colors.slate300,
-    },
-    footerSocial: {
-        flexDirection: "row",
-        gap: spacing[3],
-    },
-    socialBtn: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: colors.slate900,
-        borderWidth: 1,
-        borderColor: colors.white10,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    footerCopy: {
-        fontSize: 11,
-        color: colors.mutedForeground,
-        textAlign: "center",
-        paddingTop: spacing[4],
-        borderTopWidth: 1,
-        borderTopColor: colors.white10,
-    },
-    contentModal: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        backgroundColor: "rgba(0,0,0,0.6)",
-        padding: spacing[4],
-    },
-    modalCard: {
-        width: "100%",
-        maxWidth: 420,
-        backgroundColor: colors.card,
-        borderRadius: radius["3xl"],
-        padding: spacing[5],
-        gap: spacing[4],
-        ...shadows.xl,
-    },
-    modalHeader: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: spacing[3],
-    },
-    modalSubtitle: {
-        fontSize: fontSize.xs,
-        fontWeight: fontWeight.bold,
-        color: colors.sky700,
-        letterSpacing: letterSpacing.wider,
-    },
-    modalTitle: {
-        fontSize: fontSize.lg,
-        fontWeight: fontWeight.bold,
         color: colors.foreground,
-        marginTop: 2,
+        fontVariant: ["tabular-nums"],
     },
-    modalDescription: {
-        fontSize: fontSize.xs,
-        color: colors.mutedForeground,
-        marginTop: 2,
+    miniPorDia: { fontSize: fontSize.xs, fontWeight: fontWeight.normal, color: colors.mutedForeground },
+    vacio: { fontSize: fontSize.sm, color: colors.mutedForeground },
+
+    // Ayuda.
+    ayuda: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing[2],
+        backgroundColor: colors.card,
+        borderRadius: radius.xl,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing[3],
+        paddingLeft: spacing[4],
     },
-    closeButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+    ayudaTexto: { flex: 1, gap: 2 },
+    ayudaTitulo: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.foreground },
+    ayudaDesc: { fontSize: fontSize.xs, color: colors.mutedForeground },
+    ayudaBoton: {
+        width: 44,
+        height: 44,
+        borderRadius: radius.full,
+        backgroundColor: colors.muted,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.secondary,
     },
-    calendarContainer: {
-        width: "100%",
+
+    // Selector de fecha (hoja inferior).
+    modalFondo: { flex: 1, backgroundColor: colors.overlayDrawer, justifyContent: "flex-end" },
+    modalHoja: {
+        backgroundColor: colors.background,
+        borderTopLeftRadius: radius["3xl"],
+        borderTopRightRadius: radius["3xl"],
+        padding: spacing[5],
+        paddingBottom: spacing[8],
+        gap: spacing[3],
     },
+    modalCabecera: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    modalTitulo: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.foreground },
 });

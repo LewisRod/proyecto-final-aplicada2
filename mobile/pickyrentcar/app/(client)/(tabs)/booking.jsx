@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useState } from "react";
 import { router } from "expo-router";
 import { theme } from "../../../constants/Theme";
 import AppButton from "../../../components/ui/AppButton";
@@ -49,6 +50,15 @@ const ALIAS_ESTADO = {
   canceled: "cancelada",
   cancelada: "cancelada",
 };
+
+// Filtros de la lista (por estado de la reserva).
+const FILTROS = [
+  { clave: "todas", etiqueta: "Todas", estados: null },
+  { clave: "pendientes", etiqueta: "Pendientes", estados: ["pendiente", "pendientePago"] },
+  { clave: "activas", etiqueta: "Activas", estados: ["confirmada", "activa"] },
+  { clave: "finalizadas", etiqueta: "Finalizadas", estados: ["finalizada"] },
+  { clave: "canceladas", etiqueta: "Canceladas", estados: ["cancelada"] },
+];
 
 const MESES = [
   "ene", "feb", "mar", "abr", "may", "jun",
@@ -256,6 +266,14 @@ export default function Booking() {
 
   const irAVehiculos = () => router.navigate("/(client)/(tabs)/vehicle");
 
+  const [filtro, setFiltro] = useState("todas");
+  const contar = (f) =>
+    f.estados ? reservas.filter((r) => f.estados.includes(getClaveEstado(r))).length : reservas.length;
+  const filtroActivo = FILTROS.find((f) => f.clave === filtro) ?? FILTROS[0];
+  const visibles = filtroActivo.estados
+    ? reservas.filter((r) => filtroActivo.estados.includes(getClaveEstado(r)))
+    : reservas;
+
   return (
     <SafeAreaView style={s.contenedor} edges={["top", "left", "right"]}>
       <ScrollView
@@ -279,6 +297,35 @@ export default function Booking() {
           <Resumen valor={resumen.proximas}>Próximas</Resumen>
           <Resumen valor={resumen.activas}>Activas</Resumen>
         </View>
+
+        {!cargando && !error && reservas.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.filtros}
+          >
+            {FILTROS.map((f) => {
+              const activo = f.clave === filtro;
+              return (
+                <TouchableOpacity
+                  key={f.clave}
+                  style={[s.filtro, activo && s.filtroActivo]}
+                  activeOpacity={0.8}
+                  onPress={() => setFiltro(f.clave)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activo }}
+                >
+                  <Text style={[s.filtroTexto, activo && s.filtroTextoActivo]}>
+                    {f.etiqueta}
+                  </Text>
+                  <Text style={[s.filtroCuenta, activo && s.filtroTextoActivo]}>
+                    {contar(f)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {cargando ? (
           <View style={s.centrado}>
@@ -317,8 +364,22 @@ export default function Booking() {
               style={s.botonVacio}
             />
           </View>
+        ) : visibles.length === 0 ? (
+          <View style={s.centrado}>
+            <MaterialIcons
+              name="filter-list-off"
+              size={40}
+              color={colors.mutedForeground}
+            />
+            <Text style={s.vacioTitulo}>
+              No tienes reservas {filtroActivo.etiqueta.toLowerCase()}
+            </Text>
+            <TouchableOpacity onPress={() => setFiltro("todas")} hitSlop={8}>
+              <Text style={s.verTodas}>Ver todas</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
-          reservas.map((reserva) => (
+          visibles.map((reserva) => (
             <TarjetaReserva key={reserva.id} reservaData={reserva} />
           ))
         )}
@@ -353,6 +414,37 @@ const s = StyleSheet.create({
     textAlign: "center",
   },
   botonVacio: { marginTop: spacing[2] },
+  verTodas: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.sidebarPrimary,
+  },
+
+  filtros: { gap: spacing[2], paddingRight: spacing[4] },
+  filtro: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: spacing[3] + 2,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  filtroActivo: { backgroundColor: colors.slate900, borderColor: colors.slate900 },
+  filtroTexto: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.slate900,
+  },
+  filtroCuenta: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.mutedForeground,
+    fontVariant: ["tabular-nums"],
+  },
+  filtroTextoActivo: { color: colors.white },
 
   encabezadoPagina: { gap: 4 },
   etiquetaCuenta: {

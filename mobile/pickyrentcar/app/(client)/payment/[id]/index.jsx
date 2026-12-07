@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   Image,
@@ -13,11 +14,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as ImagePicker from "expo-image-picker";
+import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { router, useLocalSearchParams } from "expo-router";
 import { theme } from "../../../../constants/Theme";
 import AppButton from "../../../../components/ui/AppButton";
 import AppTextInput from "../../../../components/ui/AppTextInput";
 import { useBookingDetail } from "../../../../features/vehicle/hook/useBooking";
+import { getPaymentDetails } from "../../../../services/api";
 import {
   useMyPayments,
   useReportPayment,
@@ -37,6 +40,7 @@ const {
 const MAX_REFERENCIA = 50;
 const MAX_NOTAS = 200;
 const MAX_ARCHIVO_MB = 5;
+const ANCHO_MAX = 1600;
 const TIPOS_PERMITIDOS = ["image/jpeg", "image/png", "image/webp"];
 
 const SIN_PAGO = {
@@ -184,6 +188,73 @@ function Resultado({ icono, colores, titulo, mensaje, lineas = [], children }) {
   );
 }
 
+// Cuenta del dueño del vehículo a la que el cliente transfiere.
+function DatosBancarios({ reservationId }) {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["datos-pago", reservationId],
+    queryFn: () => getPaymentDetails(reservationId),
+    enabled: !!reservationId,
+    retry: 0,
+  });
+
+  if (isLoading) {
+    return (
+      <View style={s.banco}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+  if (error) {
+    return (
+      <View style={s.banco}>
+        <Text style={s.bancoAviso}>No pudimos cargar la cuenta para transferir.</Text>
+        <TouchableOpacity onPress={() => refetch()} hitSlop={8}>
+          <Text style={s.bancoReintentar}>Reintentar</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  if (!data?.numeroCuenta) {
+    return (
+      <View style={s.banco}>
+        <Text style={s.bancoAviso}>
+          El dueño del vehículo aún no registró su cuenta. Escríbenos para coordinar el pago o elige efectivo.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.banco}>
+      <Text style={s.bancoTitulo}>Transfiere a esta cuenta</Text>
+      <View style={s.bancoFila}>
+        <Text style={s.bancoEtiqueta}>Banco</Text>
+        <Text style={s.bancoValor}>{data.banco || "—"}</Text>
+      </View>
+      {!!data.tipoCuenta && (
+        <View style={s.bancoFila}>
+          <Text style={s.bancoEtiqueta}>Tipo</Text>
+          <Text style={s.bancoValor}>{data.tipoCuenta}</Text>
+        </View>
+      )}
+      <View style={s.bancoFila}>
+        <Text style={s.bancoEtiqueta}>Cuenta</Text>
+        {/* selectable: mantener presionado para copiar el número. */}
+        <Text style={[s.bancoValor, s.bancoNumero]} selectable>
+          {data.numeroCuenta}
+        </Text>
+      </View>
+      {!!data.titularCuenta && (
+        <View style={s.bancoFila}>
+          <Text style={s.bancoEtiqueta}>Titular</Text>
+          <Text style={s.bancoValor}>{data.titularCuenta}</Text>
+        </View>
+      )}
+      <Text style={s.bancoAyuda}>Mantén presionado el número para copiarlo.</Text>
+    </View>
+  );
+}
+
 export default function ReportarPago() {
   const parametros = useLocalSearchParams();
   const paramId = Array.isArray(parametros.id)
@@ -236,25 +307,27 @@ export default function ReportarPago() {
       setError("Usa una imagen JPG, PNG o WEBP.");
       return;
     }
-    if (imagen.fileSize && imagen.fileSize > MAX_ARCHIVO_MB * 1024 * 1024) {
-      setError(`El comprobante no puede pesar más de ${MAX_ARCHIVO_MB} MB.`);
-      return;
-    }
 
-    const extension = tipo.split("/")[1] === "jpeg" ? "jpg" : tipo.split("/")[1];
-    setArchivo({
-      uri: imagen.uri,
-      name: imagen.fileName || `comprobante.${extension}`,
-      type: tipo,
-      size: imagen.fileSize,
-    });
+    // Una foto o captura del teléfono puede pasar del límite del API (y el
+    // servidor corta la subida). Se pasa a JPEG de 1600 px como máximo de
+    // ancho: sigue legible y queda en unos cientos de KB.
+    try {
+      const acciones = imagen.width > ANCHO_MAX ? [{ resize: { width: ANCHO_MAX } }] : [];
+      const reducida = await manipulateAsync(imagen.uri, acciones, {
+        compress: 0.8,
+        format: SaveFormat.JPEG,
+      });
+      setArchivo({ uri: reducida.uri, name: "comprobante.jpg", type: "image/jpeg" });
+    } catch {
+      setError("No se pudo usar la imagen. Prueba con otra.");
+    }
   };
 
   const enviarPago = () => {
     setError("");
 
-    if (metodo === "Transferencia" && !referencia.trim() && !archivo) {
-      setError("Ingresa la referencia o adjunta el comprobante de la transferencia.");
+    if (metodo === "Transferencia" && !archivo) {
+      setError("Adjunta el comprobante de la transferencia.");
       return;
     }
 
@@ -513,7 +586,7 @@ export default function ReportarPago() {
             >
               <Text style={s.opcionTitulo}>Transferencia</Text>
               <Text style={s.opcionDetalle}>
-                Transfiere y envía la referencia o el comprobante.
+                Transfiere y adjunta el comprobante.
               </Text>
             </OpcionMetodo>
 
@@ -534,8 +607,10 @@ export default function ReportarPago() {
 
             {esTransferencia ? (
               <>
+                <DatosBancarios reservationId={reservaData.id} />
+
                 <AppTextInput
-                  label="Referencia de la transferencia"
+                  label="Referencia (opcional)"
                   leftIcon="confirmation-number"
                   value={referencia}
                   onChangeText={(texto) => {
@@ -547,7 +622,7 @@ export default function ReportarPago() {
                 />
 
                 <View style={s.bloqueComprobante}>
-                  <Text style={s.etiquetaCampo}>Comprobante (opcional)</Text>
+                  <Text style={s.etiquetaCampo}>Comprobante</Text>
 
                   {archivo ? (
                     <View style={s.comprobante}>
@@ -808,6 +883,38 @@ const s = StyleSheet.create({
   },
 
   bloqueComprobante: { gap: spacing[2] },
+  banco: {
+    gap: spacing[2],
+    padding: spacing[3],
+    borderRadius: radius.lg,
+    backgroundColor: colors.muted,
+  },
+  bancoTitulo: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.bold,
+    color: colors.slate900,
+  },
+  bancoFila: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: spacing[3],
+  },
+  bancoEtiqueta: { fontSize: fontSize.sm, color: colors.mutedForeground },
+  bancoValor: {
+    flexShrink: 1,
+    textAlign: "right",
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.slate900,
+  },
+  bancoNumero: { fontSize: fontSize.base, fontVariant: ["tabular-nums"] },
+  bancoAyuda: { fontSize: fontSize.xs, color: colors.mutedForeground },
+  bancoAviso: { fontSize: fontSize.sm, color: colors.slate900 },
+  bancoReintentar: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.sidebarPrimary,
+  },
   etiquetaCampo: {
     fontSize: fontSize.xs,
     fontWeight: fontWeight.bold,

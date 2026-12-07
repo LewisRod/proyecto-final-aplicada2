@@ -21,6 +21,7 @@ import { theme } from "../../constants/Theme";
 import useAuth from "../../context/AuthContext";
 import AppButton from "../../components/ui/AppButton";
 import { deleteAvatar, updateAccount, uploadAvatar } from "../../services/api";
+import { soloDigitosTelefono, validarTelefono } from "../../utils/validation.js";
 
 const { colors, fontSize, fontWeight, radius, spacing } = theme;
 
@@ -31,7 +32,7 @@ export default function EditarPerfilAdmin() {
   const { user, updateUser } = useAuth();
   const queryClient = useQueryClient();
   const [nombre, setNombre] = useState(user?.nombre ?? "");
-  const [telefono, setTelefono] = useState(user?.telefono ?? "");
+  const [telefono, setTelefono] = useState(soloDigitosTelefono(user?.telefono));
   // foto: undefined = sin cambios, null = quitarla, objeto = nueva del teléfono.
   const [foto, setFoto] = useState(undefined);
   const [guardando, setGuardando] = useState(false);
@@ -40,7 +41,7 @@ export default function EditarPerfilAdmin() {
   const vista = foto === undefined ? fotoActual : foto?.uri ?? null;
   const hayCambios =
     nombre.trim() !== (user?.nombre ?? "") ||
-    telefono.trim() !== (user?.telefono ?? "") ||
+    telefono !== soloDigitosTelefono(user?.telefono) ||
     foto !== undefined;
 
   const elegirFoto = async () => {
@@ -81,6 +82,11 @@ export default function EditarPerfilAdmin() {
   const guardar = async () => {
     if (nombre.trim().length < 2) {
       Alert.alert("Revisa el nombre", "El nombre debe tener al menos 2 caracteres.");
+      return;
+    }
+    const errorTelefono = validarTelefono(telefono);
+    if (errorTelefono) {
+      Alert.alert("Revisa el teléfono", errorTelefono);
       return;
     }
     setGuardando(true);
@@ -149,11 +155,11 @@ export default function EditarPerfilAdmin() {
             <Text style={s.etiqueta}>Teléfono</Text>
             <TextInput
               value={telefono}
-              onChangeText={setTelefono}
-              placeholder="809-555-0101"
+              onChangeText={(t) => setTelefono(soloDigitosTelefono(t))}
+              placeholder="8095550101"
               placeholderTextColor={colors.mutedForeground}
-              keyboardType="phone-pad"
-              maxLength={25}
+              keyboardType="number-pad"
+              maxLength={10}
               style={s.input}
               editable={!guardando}
             />
