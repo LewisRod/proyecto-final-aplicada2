@@ -118,7 +118,10 @@ model Vehiculo {
   /// Dueño de flota (admin). Null si se borró su cuenta.
   createdById  String?        @map("created_by") @db.Uuid
   nombre       String?
-  plate        String         @unique
+  /// Única solo entre los vehículos no eliminados: índice parcial
+  /// "vehicles_plate_activa_key" (WHERE deleted_at IS NULL), creado en la
+  /// migración 20261207210000_vehiculos_soft_delete porque Prisma no lo modela.
+  plate        String
   brand        String
   model        String
   year         Int
@@ -133,6 +136,8 @@ model Vehiculo {
   imageUrls    String[]       @default([]) @map("image_urls")
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Soft delete: con fecha, el vehículo está eliminado (se conserva por su historial de reservas).
+  deletedAt    DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
   createdBy Usuario?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
   reservas  Reserva[]

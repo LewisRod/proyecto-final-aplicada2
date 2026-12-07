@@ -7,7 +7,8 @@ const UUID_REGEX =
 export const listarFavoritos = async (req, res) => {
   try {
     const favoritos = await prisma.favorito.findMany({
-      where: { userId: req.usuario.id },
+      // Un vehículo eliminado (soft delete) deja de aparecer en favoritos.
+      where: { userId: req.usuario.id, vehiculo: { deletedAt: null } },
       include: { vehiculo: true},
       orderBy: { createdAt: "desc" },
     });
@@ -28,8 +29,9 @@ export const agregarFavorito = async (req, res) => {
       return res.status(400).json({ error: "id de vehiculo invalido" });
     }
 
-    const vehiculo = await prisma.vehiculo.findUnique({
-      where: { id: vehiculoId },
+    const vehiculo = await prisma.vehiculo.findFirst({
+      where: { id: vehiculoId, deletedAt: null },
+      select: { id: true },
     });
 
     if (!vehiculo) {
