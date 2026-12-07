@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -16,7 +16,8 @@ import { theme } from "../../../constants/Theme";
 import useAuth from "../../../context/AuthContext";
 import AppButton from "../../../components/ui/AppButton";
 import AppTextInput from "../../../components/ui/AppTextInput";
-import RangeCalendar from "../../../components/ui/RangeCalendar";
+import RangeCalendar, { rangoChoca } from "../../../components/ui/RangeCalendar";
+import { useVehicleBookedDates } from "../../../features/vehicle/hook/useBooking";
 import ModalConfirmBooking from "../../../components/ui/ModalConfirmBooking";
 import ModalBookingCompleted from "../../../components/ui/ModalBookingCompleted";
 import {
@@ -101,6 +102,35 @@ export default function Reserve() {
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
   const [reservaConfirmada, setReservaConfirmada] = useState(null);
 
+  // Días que ya tienen reserva (fechaInicio..fechaFin incluidos, como el API).
+  const { data: reservasVehiculo } = useVehicleBookedDates(vehiculo.id);
+  const ocupadas = useMemo(() => {
+    const dias = new Set();
+    for (const r of Array.isArray(reservasVehiculo) ? reservasVehiculo : []) {
+      const [ai, mi, di] = String(r.fechaInicio).split("-").map(Number);
+      const [af, mf, df] = String(r.fechaFin).split("-").map(Number);
+      if (!ai || !af) continue;
+      const fin = new Date(af, mf - 1, df);
+      for (let d = new Date(ai, mi - 1, di); d <= fin; d.setDate(d.getDate() + 1)) {
+        dias.add(formatApiDate(d));
+      }
+    }
+    return dias;
+  }, [reservasVehiculo]);
+
+  // Si las fechas por defecto (hoy y mañana) caen en días ocupados, se limpian.
+  useEffect(() => {
+    if (!ocupadas.size) return;
+    if (fechaInicio && ocupadas.has(formatApiDate(fechaInicio))) {
+      setFechaInicio(null);
+      setFechaFin(null);
+    } else if (fechaFin && rangoChoca(fechaInicio, fechaFin, ocupadas)) {
+      setFechaFin(null);
+    }
+    // Solo al llegar las fechas ocupadas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ocupadas]);
+
   const scrollRef = useRef(null);
   const [tecladoAbierto, setTecladoAbierto] = useState(false);
 
@@ -141,6 +171,9 @@ export default function Reserve() {
     if (!vehiculo.id) return setError("Selecciona un vehículo primero.");
     if (!fechaInicio || !fechaFin) {
       return setError("Selecciona recogida y devolución.");
+    }
+    if (rangoChoca(fechaInicio, fechaFin, ocupadas)) {
+      return setError("Esas fechas cruzan días ya reservados. Elige otras.");
     }
     if (!telefonoCliente.trim()) return setError("Completa tu teléfono.");
     if (telefonoCliente.length < 10) {
@@ -292,6 +325,7 @@ export default function Reserve() {
               startDate={fechaInicio}
               endDate={fechaFin}
               minDate={hoy}
+              ocupadas={ocupadas}
               onChangeRange={({ startDate, endDate }) => {
                 setFechaInicio(startDate);
                 setFechaFin(endDate);
