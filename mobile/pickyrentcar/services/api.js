@@ -291,11 +291,21 @@ export const getReceiptUrl = (path) =>
 export const getAdminVehicles = () => request("/vehiculos", { method: "GET", isAuth: true });
 export const updateVehicleStatus = (id, status) => put(`/vehiculos/${id}`, { status });
 
+// Cliente: su solicitud para ser administrador (publicar su flota).
+export const getMyAdminRequest = () => request("/solicitudes-admin/mia", { method: "GET", isAuth: true });
+export const createAdminRequest = (data) =>
+  request("/solicitudes-admin", { method: "POST", isAuth: true, body: data });
+
 // Superadmin: solicitudes para ser administrador.
 export const getAdminRequests = (estado = "pendiente") =>
   request(`/superadmin/solicitudes?estado=${estado}`, { method: "GET", isAuth: true });
 export const approveAdminRequest = (id) => put(`/superadmin/solicitudes/${id}/aprobar`);
 export const rejectAdminRequest = (id, motivo) => put(`/superadmin/solicitudes/${id}/rechazar`, { motivo });
+
+// Datos del negocio del admin: nombre de su empresa (sale en el catálogo) y cuenta bancaria.
+export const getBusinessDetails = () => request("/cuenta/banco", { method: "GET", isAuth: true });
+export const updateCompanyName = (nombreEmpresa) =>
+  request("/cuenta/banco", { method: "PUT", isAuth: true, body: { nombreEmpresa } });
 
 // Datos actuales de la cuenta (cualquier rol): nombre, foto, etc.
 export const getCurrentAccount = () => request("/auth/session", { method: "GET", isAuth: true });
