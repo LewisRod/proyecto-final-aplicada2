@@ -313,8 +313,9 @@ export const rejectAdminRequest = (id, motivo) => put(`/superadmin/solicitudes/$
 
 // Datos del negocio del admin: nombre de su empresa (sale en el catálogo) y cuenta bancaria.
 export const getBusinessDetails = () => request("/cuenta/banco", { method: "GET", isAuth: true });
-export const updateCompanyName = (nombreEmpresa) =>
-  request("/cuenta/banco", { method: "PUT", isAuth: true, body: { nombreEmpresa } });
+// Solo cambia los campos enviados; null borra el campo.
+export const updateBusinessDetails = (data) =>
+  request("/cuenta/banco", { method: "PUT", isAuth: true, body: data });
 
 // Datos actuales de la cuenta (cualquier rol): nombre, foto, etc.
 export const getCurrentAccount = () => request("/auth/session", { method: "GET", isAuth: true });

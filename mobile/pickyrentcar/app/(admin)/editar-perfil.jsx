@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -24,12 +25,23 @@ import {
   deleteAvatar,
   getBusinessDetails,
   updateAccount,
-  updateCompanyName,
+  updateBusinessDetails,
   uploadAvatar,
 } from "../../services/api";
 import { soloDigitosTelefono, validarTelefono } from "../../utils/validation.js";
 
 const { colors, fontSize, fontWeight, radius, spacing } = theme;
+
+// Datos del negocio (GET/PUT /cuenta/banco), como texto para el formulario.
+const NEGOCIO_VACIO = {
+  nombreEmpresa: "",
+  banco: "",
+  tipoCuenta: "",
+  numeroCuenta: "",
+  titularCuenta: "",
+};
+const CAMPOS_NEGOCIO = Object.keys(NEGOCIO_VACIO);
+const TIPOS_CUENTA = ["Ahorros", "Corriente"];
 
 const iniciales = (texto) =>
   (texto || "A").trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
@@ -43,19 +55,27 @@ export default function EditarPerfilAdmin() {
   const [foto, setFoto] = useState(undefined);
   const [guardando, setGuardando] = useState(false);
 
-  // Solo el admin (dueño de flota) tiene empresa: sale en el catálogo.
+  // Solo el admin (dueño de flota) tiene empresa y cuenta bancaria.
   const esDueno = user?.rol === "admin";
   const negocio = useQuery({
     queryKey: ["admin", "negocio"],
     queryFn: getBusinessDetails,
     enabled: esDueno,
   });
-  const empresaGuardada = negocio.data?.nombreEmpresa ?? "";
-  const [empresa, setEmpresa] = useState("");
+  const [datosNegocio, setDatosNegocio] = useState(NEGOCIO_VACIO);
   useEffect(() => {
-    setEmpresa(empresaGuardada);
-  }, [empresaGuardada]);
-  const empresaCambio = esDueno && empresa.trim() !== empresaGuardada;
+    if (!negocio.data) return;
+    setDatosNegocio(Object.fromEntries(CAMPOS_NEGOCIO.map((c) => [c, negocio.data[c] ?? ""])));
+  }, [negocio.data]);
+  const cambiarNegocio = (campo) => (valor) =>
+    setDatosNegocio((prev) => ({ ...prev, [campo]: valor }));
+  // Solo se envía lo que cambió; vacío borra el dato.
+  const cambiosNegocio = Object.fromEntries(
+    CAMPOS_NEGOCIO.filter(
+      (c) => negocio.data && datosNegocio[c].trim() !== (negocio.data[c] ?? ""),
+    ).map((c) => [c, datosNegocio[c].trim() || null]),
+  );
+  const negocioCambio = Object.keys(cambiosNegocio).length > 0;
 
   const fotoActual = user?.avatarUrl ?? null;
   const vista = foto === undefined ? fotoActual : foto?.uri ?? null;
@@ -63,7 +83,7 @@ export default function EditarPerfilAdmin() {
     nombre.trim() !== (user?.nombre ?? "") ||
     telefono !== soloDigitosTelefono(user?.telefono) ||
     foto !== undefined ||
-    empresaCambio;
+    negocioCambio;
 
   const elegirFoto = async () => {
     const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -110,16 +130,19 @@ export default function EditarPerfilAdmin() {
       Alert.alert("Revisa el teléfono", errorTelefono);
       return;
     }
-    if (empresaCambio && empresa.trim() && empresa.trim().length < 2) {
+    if (cambiosNegocio.nombreEmpresa && cambiosNegocio.nombreEmpresa.length < 2) {
       Alert.alert("Revisa la empresa", "El nombre de la empresa debe tener al menos 2 caracteres.");
       return;
     }
     setGuardando(true);
     try {
-      if (empresaCambio) {
-        await updateCompanyName(empresa.trim() || null);
-        queryClient.invalidateQueries({ queryKey: ["admin", "negocio"] });
-        queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+      if (negocioCambio) {
+        const guardado = await updateBusinessDetails(cambiosNegocio);
+        queryClient.setQueryData(["admin", "negocio"], guardado);
+        // El nombre de la empresa sale en el catálogo.
+        if ("nombreEmpresa" in cambiosNegocio) {
+          queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+        }
       }
       const cambios = { nombre: nombre.trim(), telefono: telefono.trim() || null };
       // La foto se sube solo al guardar, así no quedan fotos sin usar.
@@ -195,20 +218,80 @@ export default function EditarPerfilAdmin() {
             <Text style={s.ayuda}>Déjalo vacío para quitarlo.</Text>
           </View>
 
-          {esDueno && (
+          {esDueno && negocio.isLoading && <ActivityIndicator color={colors.primary} />}
+
+          {esDueno && negocio.isError && !negocio.data && (
             <View style={s.campo}>
-              <Text style={s.etiqueta}>Nombre de la empresa</Text>
-              <TextInput
-                value={empresa}
-                onChangeText={setEmpresa}
-                placeholder="Ej. Rent a Car Macorís"
-                placeholderTextColor={colors.mutedForeground}
-                maxLength={100}
-                style={s.input}
-                editable={!guardando && !negocio.isLoading}
-              />
-              <Text style={s.ayuda}>Aparece en el catálogo junto a tus vehículos. Déjalo vacío para no mostrarlo.</Text>
+              <Text style={s.ayuda}>No pudimos cargar los datos de tu empresa y tu cuenta bancaria.</Text>
+              <AppButton title="Reintentar" isDark={false} onAction={() => negocio.refetch()} />
             </View>
+          )}
+
+          {esDueno && !!negocio.data && (
+            <>
+              <Campo
+                etiqueta="Nombre de la empresa"
+                ayuda="Aparece en el catálogo junto a tus vehículos. Déjalo vacío para no mostrarlo."
+                value={datosNegocio.nombreEmpresa}
+                onChangeText={cambiarNegocio("nombreEmpresa")}
+                placeholder="Ej. Rent a Car Macorís"
+                maxLength={100}
+                editable={!guardando}
+              />
+
+              <View style={s.seccion}>
+                <Text style={s.seccionTitulo}>Datos bancarios</Text>
+                <Text style={s.ayuda}>Tus clientes los ven al pagar por transferencia.</Text>
+              </View>
+
+              <Campo
+                etiqueta="Banco"
+                value={datosNegocio.banco}
+                onChangeText={cambiarNegocio("banco")}
+                placeholder="Ej. Banco Popular"
+                maxLength={80}
+                editable={!guardando}
+              />
+              <Campo
+                etiqueta="Titular de la cuenta"
+                value={datosNegocio.titularCuenta}
+                onChangeText={cambiarNegocio("titularCuenta")}
+                placeholder="Nombre o razón social"
+                maxLength={120}
+                editable={!guardando}
+              />
+              <Campo
+                etiqueta="Número de cuenta"
+                value={datosNegocio.numeroCuenta}
+                onChangeText={cambiarNegocio("numeroCuenta")}
+                placeholder="000000000"
+                keyboardType="number-pad"
+                maxLength={40}
+                editable={!guardando}
+              />
+
+              <View style={s.campo}>
+                <Text style={s.etiqueta}>Tipo de cuenta</Text>
+                <View style={s.opciones}>
+                  {TIPOS_CUENTA.map((tipo) => {
+                    const activa = datosNegocio.tipoCuenta === tipo;
+                    return (
+                      <TouchableOpacity
+                        key={tipo}
+                        style={[s.opcion, activa && s.opcionActiva]}
+                        // Tocar la elegida la quita.
+                        onPress={() => cambiarNegocio("tipoCuenta")(activa ? "" : tipo)}
+                        disabled={guardando}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: activa }}
+                      >
+                        <Text style={[s.opcionTexto, activa && s.opcionTextoActiva]}>{tipo}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            </>
           )}
 
           <View style={s.campo}>
@@ -220,6 +303,16 @@ export default function EditarPerfilAdmin() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function Campo({ etiqueta, ayuda, ...inputProps }) {
+  return (
+    <View style={s.campo}>
+      <Text style={s.etiqueta}>{etiqueta}</Text>
+      <TextInput style={s.input} placeholderTextColor={colors.mutedForeground} {...inputProps} />
+      {!!ayuda && <Text style={s.ayuda}>{ayuda}</Text>}
+    </View>
   );
 }
 
@@ -274,5 +367,20 @@ const s = StyleSheet.create({
     color: colors.foreground,
   },
   ayuda: { fontSize: fontSize.xs, color: colors.mutedForeground },
+  seccion: { gap: spacing[1], paddingTop: spacing[4], borderTopWidth: 1, borderTopColor: colors.border },
+  seccionTitulo: { fontSize: fontSize.base, fontWeight: fontWeight.bold, color: colors.foreground },
+  opciones: { flexDirection: "row", gap: spacing[2] },
+  opcion: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.input,
+    borderRadius: radius.lg,
+  },
+  opcionActiva: { backgroundColor: colors.primary, borderColor: colors.primary },
+  opcionTexto: { fontSize: fontSize.sm, color: colors.foreground, fontWeight: fontWeight.medium },
+  opcionTextoActiva: { color: colors.white },
   soloLectura: { fontSize: fontSize.base, color: colors.mutedForeground, paddingVertical: spacing[2] },
 });
