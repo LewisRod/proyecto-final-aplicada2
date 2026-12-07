@@ -169,7 +169,6 @@ export default function Home() {
                                 key={v.id}
                                 vehicle={v}
                                 onView={(veh) => router.push(`/(client)/vehicle/${veh.id}`)}
-                                onFavorite={(veh, fav) => {}}
                             />
                         ))}
                     </View>

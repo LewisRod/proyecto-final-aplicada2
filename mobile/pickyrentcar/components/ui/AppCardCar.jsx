@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
     Image,
     StyleSheet,
@@ -9,6 +8,7 @@ import {
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { router } from "expo-router";
 import { theme } from "../../constants/Theme.js";
+import useFavorite from "../../features/vehicle/hook/useFavorite.jsx";
 
 const { colors, status, fontSize, fontWeight, letterSpacing, radius, shadows, spacing } =
     theme;
@@ -35,7 +35,10 @@ export default function AppCardCar({ vehicle, onView, onReserve, onFavorite }) {
         photosCount,
     } = vehicle || {};
 
-    const [favorite, setFavorite] = useState(false);
+    const { isFavorite: favorite, toggle: toggleFavorite } = useFavorite(
+        vehicle?.id,
+        vehicle?.esFavorito,
+    );
     const mainImage = imageUrls?.[0];
     const photoCount = photosCount ?? imageUrls?.length ?? 0;
     const isAvailable = vehicleStatus === "available";
@@ -98,7 +101,7 @@ export default function AppCardCar({ vehicle, onView, onReserve, onFavorite }) {
                         style={s.favBtn}
                         activeOpacity={0.7}
                         onPress={() => {
-                            setFavorite((f) => !f);
+                            toggleFavorite();
                             onFavorite?.(vehicle, !favorite);
                         }}
                     >

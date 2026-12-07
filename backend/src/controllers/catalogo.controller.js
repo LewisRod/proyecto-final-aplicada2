@@ -10,6 +10,16 @@ const convertirFecha = (valor) => {
   return Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor ? null : fecha;
 };
 
+// Marca si el usuario autenticado tiene el vehículo en favoritos.
+const selectEsFavorito = (usuarioId) => ({
+  favoritos: { where: { userId: usuarioId }, select: { id: true }, take: 1 },
+});
+
+const conEsFavorito = ({ favoritos, ...vehiculo }) => ({
+  ...vehiculo,
+  esFavorito: favoritos.length > 0,
+});
+
 const ERROR_FECHAS = "Las fechas deben ser válidas y tener formato AAAA-MM-DD.";
 
 export const obtenerCatalogoVehiculos = async (req, res) => {
@@ -118,10 +128,11 @@ export const obtenerCatalogoVehiculos = async (req, res) => {
                 notes: true,
                 imageUrls: true,
                 status: true,
+                ...selectEsFavorito(req.usuario.id),
             }
         });
 
-        res.json(vehiculos);
+        res.json(vehiculos.map(conEsFavorito));
     } catch (error) {
         res.status(500).json({ error: "Error al obtener el catálogo de vehículos" });
     }
@@ -150,14 +161,15 @@ export const obtenerDetalleVehiculo = async (req, res) => {
                 category: true,
                 notes: true,
                 imageUrls: true,
-                status: true
+                status: true,
+                ...selectEsFavorito(req.usuario.id)
             }
         });
         if (!vehiculo) {
             return res.status(404).json({ error: 'Vehículo no encontrado o no disponible en el catálogo.' });
         }
 
-        res.json(vehiculo);
+        res.json(conEsFavorito(vehiculo));
     } catch (error) {
         res.status(500).json({ error: 'Error al consultar el detalle del vehículo' });
     }

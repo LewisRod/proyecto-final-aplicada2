@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   View,
   Text,
@@ -10,14 +10,18 @@ import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../../../../constants/Theme.js";
 import { router, useLocalSearchParams } from "expo-router";
 import useVehicle from "../../../../features/vehicle/hook/useVehicle.jsx";
+import useFavorite from "../../../../features/vehicle/hook/useFavorite.jsx";
 import AppPhotosSlider from "../../../../components/ui/AppPhotosSlider.jsx";
 import CarDetailsSkeleton from "../../../../components/ui/AppCarDetailSkeleton";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function VehicleDetailScreen() {
-  const [isFavorite, setIsFavorite] = useState(false);
   const { id } = useLocalSearchParams();
   const { vehicle, isLoadingVehicle } = useVehicle(id, {});
+  const { isFavorite, toggle: toggleFavorite } = useFavorite(
+    vehicle?.id,
+    vehicle?.esFavorito,
+  );
 
   const isAvailable = (vehicle?.status || "available") === "available";
 
@@ -61,7 +65,7 @@ export default function VehicleDetailScreen() {
 
             <TouchableOpacity
               style={styles.favoriteButton}
-              onPress={() => setIsFavorite(!isFavorite)}
+              onPress={toggleFavorite}
               activeOpacity={0.7}
             >
               <Ionicons

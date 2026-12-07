@@ -31,7 +31,7 @@ beforeEach(() => {
   // verificarToken lee el rol actual y si la contraseña cambió después del token.
   prisma.usuario.findUnique = mock.fn(async () => ({ rol: "cliente", passwordChangedAt: null }));
   prisma.vehiculo.findMany = mock.fn(async () => []);
-  prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, dailyPrice: "100" }));
+  prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, dailyPrice: "100", favoritos: [] }));
   prisma.reserva.findFirst = mock.fn(async () => null);
   prisma.reserva.findMany = mock.fn(async () => []);
   prisma.reserva.updateMany = mock.fn(async () => ({ count: 0 }));
@@ -57,6 +57,23 @@ test("favoritos solo filtra con true o 1", async () => {
   assert.equal(prisma.vehiculo.findMany.mock.calls[0].arguments[0].where.favoritos, undefined);
   await get("/catalogo/vehiculos?favoritos=true");
   assert.ok(prisma.vehiculo.findMany.mock.calls[1].arguments[0].where.favoritos);
+});
+
+test("el catálogo y el detalle indican esFavorito del usuario autenticado", async () => {
+  prisma.vehiculo.findMany = mock.fn(async () => [
+    { id: "a", favoritos: [{ id: "f1" }] },
+    { id: "b", favoritos: [] },
+  ]);
+  const lista = await get("/catalogo/vehiculos");
+  assert.deepEqual(lista.body, [{ id: "a", esFavorito: true }, { id: "b", esFavorito: false }]);
+  assert.equal(
+    prisma.vehiculo.findMany.mock.calls[0].arguments[0].select.favoritos.where.userId,
+    "11111111-1111-4111-8111-111111111111",
+  );
+
+  prisma.vehiculo.findFirst = mock.fn(async () => ({ id: ID, favoritos: [{ id: "f1" }] }));
+  const detalle = await get(`/catalogo/vehiculos/${ID}`);
+  assert.deepEqual(detalle.body, { id: ID, esFavorito: true });
 });
 
 test("id que no es UUID responde 400 en detalle, disponibilidad y fechas ocupadas", async () => {

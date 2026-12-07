@@ -143,6 +143,13 @@ export const getVehiclesId = (id) => {
   return request(`/catalogo/vehiculos/${id}`, { method: "GET", isAuth: true });
 };
 
+//Favorites
+export const addFavorite = (vehicleId) =>
+  request(`/favoritos/${vehicleId}`, { method: "POST", isAuth: true });
+
+export const removeFavorite = (vehicleId) =>
+  request(`/favoritos/${vehicleId}`, { method: "DELETE", isAuth: true });
+
 //Profile
 export const getProfile = () => {
   return request("/perfil", { method: "GET", isAuth: true });
