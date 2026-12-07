@@ -33,6 +33,22 @@ const relacionesReserva = {
   cliente: {
     select: { id: true, nombre: true, email: true, telefono: true },
   },
+  // Pagos de la reserva, el más reciente primero (estado del pago en las listas).
+  pagos: {
+    select: {
+      id: true,
+      monto: true,
+      metodoPago: true,
+      estado: true,
+      referencia: true,
+      notas: true,
+      comprobantePath: true,
+      motivoRechazo: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  },
 };
 
 const convertirFecha = (valor) => {
