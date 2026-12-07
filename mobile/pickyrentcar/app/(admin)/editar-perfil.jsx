@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
@@ -16,11 +16,17 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { theme } from "../../constants/Theme";
 import useAuth from "../../context/AuthContext";
 import AppButton from "../../components/ui/AppButton";
-import { deleteAvatar, updateAccount, uploadAvatar } from "../../services/api";
+import {
+  deleteAvatar,
+  getBusinessDetails,
+  updateAccount,
+  updateCompanyName,
+  uploadAvatar,
+} from "../../services/api";
 import { soloDigitosTelefono, validarTelefono } from "../../utils/validation.js";
 
 const { colors, fontSize, fontWeight, radius, spacing } = theme;
@@ -37,12 +43,27 @@ export default function EditarPerfilAdmin() {
   const [foto, setFoto] = useState(undefined);
   const [guardando, setGuardando] = useState(false);
 
+  // Solo el admin (dueño de flota) tiene empresa: sale en el catálogo.
+  const esDueno = user?.rol === "admin";
+  const negocio = useQuery({
+    queryKey: ["admin", "negocio"],
+    queryFn: getBusinessDetails,
+    enabled: esDueno,
+  });
+  const empresaGuardada = negocio.data?.nombreEmpresa ?? "";
+  const [empresa, setEmpresa] = useState("");
+  useEffect(() => {
+    setEmpresa(empresaGuardada);
+  }, [empresaGuardada]);
+  const empresaCambio = esDueno && empresa.trim() !== empresaGuardada;
+
   const fotoActual = user?.avatarUrl ?? null;
   const vista = foto === undefined ? fotoActual : foto?.uri ?? null;
   const hayCambios =
     nombre.trim() !== (user?.nombre ?? "") ||
     telefono !== soloDigitosTelefono(user?.telefono) ||
-    foto !== undefined;
+    foto !== undefined ||
+    empresaCambio;
 
   const elegirFoto = async () => {
     const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -89,8 +110,17 @@ export default function EditarPerfilAdmin() {
       Alert.alert("Revisa el teléfono", errorTelefono);
       return;
     }
+    if (empresaCambio && empresa.trim() && empresa.trim().length < 2) {
+      Alert.alert("Revisa la empresa", "El nombre de la empresa debe tener al menos 2 caracteres.");
+      return;
+    }
     setGuardando(true);
     try {
+      if (empresaCambio) {
+        await updateCompanyName(empresa.trim() || null);
+        queryClient.invalidateQueries({ queryKey: ["admin", "negocio"] });
+        queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+      }
       const cambios = { nombre: nombre.trim(), telefono: telefono.trim() || null };
       // La foto se sube solo al guardar, así no quedan fotos sin usar.
       if (foto) cambios.avatarUrl = (await uploadAvatar(foto)).url;
@@ -165,6 +195,22 @@ export default function EditarPerfilAdmin() {
             />
             <Text style={s.ayuda}>Déjalo vacío para quitarlo.</Text>
           </View>
+
+          {esDueno && (
+            <View style={s.campo}>
+              <Text style={s.etiqueta}>Nombre de la empresa</Text>
+              <TextInput
+                value={empresa}
+                onChangeText={setEmpresa}
+                placeholder="Ej. Rent a Car Macorís"
+                placeholderTextColor={colors.mutedForeground}
+                maxLength={100}
+                style={s.input}
+                editable={!guardando && !negocio.isLoading}
+              />
+              <Text style={s.ayuda}>Aparece en el catálogo junto a tus vehículos. Déjalo vacío para no mostrarlo.</Text>
+            </View>
+          )}
 
           <View style={s.campo}>
             <Text style={s.etiqueta}>Correo</Text>

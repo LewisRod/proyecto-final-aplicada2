@@ -4,4 +4,8 @@ export const esSuperadmin = (user) => user?.rol === "superadmin";
 
 /** Pantalla de inicio según el rol del usuario. */
 export const rutaInicio = (user) =>
-  esAdmin(user) ? "/(admin)/(tabs)/reservas" : "/(client)/(tabs)/home";
+  esSuperadmin(user)
+    ? "/(admin)/(tabs)/solicitudes"
+    : esAdmin(user)
+      ? "/(admin)/(tabs)/reservas"
+      : "/(client)/(tabs)/home";

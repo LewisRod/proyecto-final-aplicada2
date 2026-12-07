@@ -13,8 +13,13 @@ const icono = (name) => ({ size, focused }) => (
 
 export default function AdminTabs() {
   const { user } = useAuth();
+  // El superadmin solo gestiona solicitudes y su perfil: las pestañas de
+  // operación (reservas, pagos, vehículos) son del administrador.
+  const superadmin = esSuperadmin(user);
+  const soloAdmin = superadmin ? null : undefined;
   return (
     <Tabs
+      initialRouteName={superadmin ? "solicitudes" : "reservas"}
       backBehavior="history"
       screenOptions={{
         headerShown: false,
@@ -33,16 +38,19 @@ export default function AdminTabs() {
         animation: "fade",
       }}
     >
-      <Tabs.Screen name="reservas" options={{ title: "Reservas", tabBarIcon: icono("event") }} />
-      <Tabs.Screen name="pagos" options={{ title: "Pagos", tabBarIcon: icono("payments") }} />
-      <Tabs.Screen name="vehiculos" options={{ title: "Vehículos", tabBarIcon: icono("directions-car") }} />
+      <Tabs.Screen name="reservas" options={{ title: "Reservas", tabBarIcon: icono("event"), href: soloAdmin }} />
+      <Tabs.Screen name="pagos" options={{ title: "Pagos", tabBarIcon: icono("payments"), href: soloAdmin }} />
+      <Tabs.Screen
+        name="vehiculos"
+        options={{ title: "Vehículos", tabBarIcon: icono("directions-car"), href: soloAdmin }}
+      />
       {/* Solo el superadmin ve la pestaña de solicitudes (href null la oculta). */}
       <Tabs.Screen
         name="solicitudes"
         options={{
           title: "Solicitudes",
           tabBarIcon: icono("how-to-reg"),
-          href: esSuperadmin(user) ? undefined : null,
+          href: superadmin ? undefined : null,
         }}
       />
       <Tabs.Screen name="perfil" options={{ title: "Perfil", tabBarIcon: icono("person") }} />

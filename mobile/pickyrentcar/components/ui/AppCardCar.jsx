@@ -33,6 +33,7 @@ export default function AppCardCar({ vehicle, onView, onReserve, onFavorite }) {
         imageUrls = [],
         status: vehicleStatus = "available",
         photosCount,
+        empresa,
     } = vehicle || {};
 
     const { isFavorite: favorite, toggle: toggleFavorite } = useFavorite(
@@ -123,6 +124,12 @@ export default function AppCardCar({ vehicle, onView, onReserve, onFavorite }) {
                     <Text style={s.subtitle}>
                         {nombre}
                     </Text>
+                )}
+                {!!empresa && (
+                    <View style={s.empresa}>
+                        <MaterialIcons name="business" size={13} color={colors.mutedForeground} />
+                        <Text style={s.empresaText} numberOfLines={1}>{empresa}</Text>
+                    </View>
                 )}
             </View>
 
@@ -286,6 +293,8 @@ const s = StyleSheet.create({
         color: colors.foreground,
         lineHeight: 22,
     },
+    empresa: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
+    empresaText: { flexShrink: 1, fontSize: fontSize.xs, color: colors.mutedForeground },
     subtitle: {
         fontSize: fontSize.xs,
         fontWeight: fontWeight.medium,

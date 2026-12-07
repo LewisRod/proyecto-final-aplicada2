@@ -189,6 +189,12 @@ export default function Profile() {
             onPress={() => router.push("/(client)/payment")}
           />
 
+          <MenuRow
+            icon="briefcase-outline"
+            label="Publicar mi flota"
+            onPress={() => router.push("/(client)/profile/afiliarse")}
+          />
+
           <InfoRow
             icon="time-outline"
             label="Miembro desde"

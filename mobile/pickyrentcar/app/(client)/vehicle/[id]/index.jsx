@@ -94,6 +94,14 @@ export default function VehicleDetailScreen() {
               <Text style={styles.vehicleTitle}>
                 {vehicle?.brand} {vehicle?.model}
               </Text>
+              {!!vehicle?.empresa && (
+                <View style={styles.empresaRow}>
+                  <Ionicons name="business-outline" size={15} color={theme.colors.mutedForeground} />
+                  <Text style={styles.empresaText}>
+                    Ofrecido por <Text style={styles.empresaNombre}>{vehicle.empresa}</Text>
+                  </Text>
+                </View>
+              )}
             </View>
 
             <View style={styles.specsCard}>
@@ -245,6 +253,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: theme.spacing[1],
   },
+  empresaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  empresaText: { flexShrink: 1, fontSize: 14, color: theme.colors.mutedForeground },
+  empresaNombre: { fontWeight: "600", color: theme.colors.foreground },
   categoryText: {
     fontFamily: theme.fontFamily.sans,
     fontSize: theme.fontSize.xs,
